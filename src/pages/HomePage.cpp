@@ -77,8 +77,7 @@ void HomePage::setupUi()
 
     auto *content = new QWidget(scroll);
     content->setAutoFillBackground(true);
-    content->setStyleSheet(QStringLiteral(
-        "background-color: %1;").arg(UiTheme::kWindowBg.name()));
+    content->setStyleSheet(QStringLiteral("background-color: %1;").arg(UiTheme::kWindowBg.name()));
     m_contentLayout = new QVBoxLayout(content);
     m_contentLayout->setContentsMargins(40, 32, 40, 40);
     m_contentLayout->setSpacing(20);
@@ -307,7 +306,7 @@ QWidget *HomePage::createGameModesCard()
     const QVector<ModeEntry> modes = {
         { tr("真人对战"), tr("本地双人对弈"),
           [this]() { m_window->startGame(GameMode::HumanVsHuman, QStringLiteral("Human"),
-                                          m_window->profile()->playerName(), QStringLiteral("对手")); } },
+                                          m_window->profile()->playerName(), tr("对手")); } },
         { tr("人机对战"), tr("与 AI 对弈"),
           [this]() { m_window->showAIOpponent(); } },
         { tr("AI 对战"), tr("AI 与 AI 对弈"),
@@ -321,11 +320,14 @@ QWidget *HomePage::createGameModesCard()
         // 用 QFrame 作为可点击卡片（QPushButton 内部放子 widget 不可靠，
         // 按钮会覆盖子 widget 的绘制）。通过事件过滤器处理点击。
         auto *modeCard = new QFrame(card);
+        modeCard->setObjectName(QStringLiteral("modeCard"));
         modeCard->setMinimumHeight(72);
         modeCard->setCursor(Qt::PointingHandCursor);
+        // 悬停只作用于卡片本身，内部标签保持透明无框
         modeCard->setStyleSheet(QStringLiteral(
-            "QFrame { background-color: %1; border: none; border-radius: 14px; }"
-            "QFrame:hover { background-color: %2; }")
+            "QFrame#modeCard { background-color: %1; border: none; border-radius: 14px; }"
+            "QFrame#modeCard:hover { background-color: %2; }"
+            "QFrame#modeCard QLabel { background: transparent; border: none; }")
             .arg(UiTheme::kPanelBg.name()).arg(UiTheme::kAccentSoft.name()));
 
         auto *btnLayout = new QVBoxLayout(modeCard);
@@ -391,7 +393,7 @@ QWidget *HomePage::createStatsCard()
     for (const StatEntry &st : stats) {
         auto *cell = new QFrame(card);
         cell->setStyleSheet(QStringLiteral(
-            "QFrame { background-color: %1; border-radius: 12px; }").arg(UiTheme::kPanelBg.name()));
+            "QFrame { background-color: %1; border-radius: 12px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kPanelBg.name()));
         auto *cellLayout = new QVBoxLayout(cell);
         cellLayout->setContentsMargins(16, 12, 16, 12);
         cellLayout->setSpacing(2);
@@ -429,7 +431,7 @@ QWidget *HomePage::createRecentGamesCard()
     for (const GameRecord &rec : recent) {
         auto *row = new QFrame(card);
         row->setStyleSheet(QStringLiteral(
-            "QFrame { background-color: %1; border-radius: 12px; }").arg(UiTheme::kPanelBg.name()));
+            "QFrame { background-color: %1; border-radius: 12px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kPanelBg.name()));
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(16, 12, 16, 12);
         rowLayout->setSpacing(12);
@@ -482,8 +484,12 @@ QWidget *HomePage::createRecentGamesCard()
 QWidget *HomePage::createContinueCard()
 {
     auto *card = UiTheme::createCard(this);
-    card->setStyleSheet(UiTheme::cardStyle() + QStringLiteral(
-        " QFrame { border: 1px solid %1; }").arg(UiTheme::kAccent.name()));
+    // 仅给卡片本身加强调边框，避免 QFrame 选择器把边框套到内部 QLabel 上
+    card->setObjectName(QStringLiteral("continueCard"));
+    card->setStyleSheet(QStringLiteral(
+        "QFrame#continueCard { background-color: %1; border: 1px solid %2; border-radius: 18px; }"
+        "QFrame#continueCard QLabel { background: transparent; border: none; }")
+        .arg(UiTheme::kCardBg.name(), UiTheme::kAccent.name()));
     auto *layout = new QHBoxLayout(card);
     layout->setContentsMargins(24, 20, 24, 20);
     layout->setSpacing(16);

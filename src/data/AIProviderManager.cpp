@@ -17,6 +17,8 @@ QJsonObject AIProvider::toJson() const
     obj["baseUrl"] = baseUrl;
     obj["apiKey"] = apiKey;
     obj["model"] = model;
+    if (!gptSpeed.isEmpty())
+        obj["gptSpeed"] = gptSpeed;
     return obj;
 }
 
@@ -31,6 +33,7 @@ AIProvider AIProvider::fromJson(const QJsonObject &obj)
     p.baseUrl = obj["baseUrl"].toString();
     p.apiKey = obj["apiKey"].toString();
     p.model = obj["model"].toString();
+    p.gptSpeed = obj["gptSpeed"].toString();
     return p;
 }
 
@@ -86,17 +89,18 @@ void AIProviderManager::removeProvider(int index)
 
 void AIProviderManager::load()
 {
-    m_providers.clear();
-
-    QFile file(DataPaths::aiProvidersFile());
-    if (!file.open(QIODevice::ReadOnly))
+    QJsonDocument doc;
+    // 解析失败时保留已有内存配置，避免损坏文件导致 API Key 列表被清空后覆盖
+    if (!DataPaths::readJson(DataPaths::aiProvidersFile(), doc) || !doc.isArray())
         return;
 
-    const QJsonArray arr = QJsonDocument::fromJson(file.readAll()).array();
+    QVector<AIProvider> loaded;
+    const QJsonArray arr = doc.array();
     for (const QJsonValue &v : arr) {
         if (v.isObject())
-            m_providers.append(AIProvider::fromJson(v.toObject()));
+            loaded.append(AIProvider::fromJson(v.toObject()));
     }
+    m_providers = loaded;
 }
 
 void AIProviderManager::save()
@@ -105,8 +109,6 @@ void AIProviderManager::save()
     for (const AIProvider &p : m_providers)
         arr.append(p.toJson());
 
-    QFile file(DataPaths::aiProvidersFile());
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return;
-    file.write(QJsonDocument(arr).toJson(QJsonDocument::Indented));
+    // 含 API Key，落盘权限限制为 0600
+    DataPaths::writeJsonAtomic(DataPaths::aiProvidersFile(), QJsonDocument(arr), true);
 }

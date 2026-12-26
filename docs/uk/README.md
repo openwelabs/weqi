@@ -40,7 +40,7 @@ weqi/
 │   ├── parser.py
 │   └── providers/
 │       └── openai_compatible.py
-├── dist/                # Каталог для розповсюдження (скомпільований бінарний файл + скрипти пакування)
+├── dist/                # Скрипти пакування та ресурси робочого стола
 ├── resources/           # Файли ресурсів Qt
 ├── scripts/             # Допоміжні скрипти
 ├── src/
@@ -49,8 +49,9 @@ weqi/
 │   ├── GameController.h/.cpp
 │   ├── ChessBoard.h/.cpp
 │   ├── ChessPiece.h/.cpp
-│   ├── ai/              # Менеджер ШІ
-│   ├── data/            # Менеджери налаштувань, мови, профілю, статистики та історії
+│   ├── ai/              # Менеджер ШІ (QProcess <-> Python-адаптер)
+│   ├── net/             # Локальний міст керування DSH (loopback HTTP/SSE)
+│   ├── data/            # Налаштування, мова, профіль, статистика, історія, провайдери
 │   └── pages/           # Головна, нова партія, партія, людина-ШІ, ШІ-ШІ, історія, налаштування, про застосунок
 ├── tests/               # Тести C++
 ├── tools/               # Інструменти розробки
@@ -99,75 +100,78 @@ lrelease translations/weqi_<lang>.ts
 
 ## Пакування
 
-Каталог `dist/` містить скомпільований бінарний файл і адаптер ШІ на Python, готові до пакування в інсталятори.
+Скрипти в `dist/` збирають Weqi з джерел, синхронізують `ai_adapter/` із кореня та створюють пакунки. Використовуйте `WEQI_BINARY`, щоб перевикористати готовий бінарник.
 
 ```
 dist/
-├── Weqi                  # Скомпільований бінарний файл C++ (Qt6 Widgets, 7 мов вбудовано)
-├── ai_adapter/           # Адаптер ШІ на Python
-├── package-deb.sh        # Збірка .deb (Linux)
-├── package-rpm.sh        # Збірка .rpm (Linux, Fedora/RHEL/openSUSE)
-├── weqi.spec             # Файл spec для RPM
-├── package-exe.sh        # Збірка .exe (Windows, запускати на Windows)
-├── package-appimage.sh   # Збірка .AppImage (Linux, будь-який дистрибутив)
+├── package-deb.sh        # .deb (Linux)
+├── package-rpm.sh        # .rpm (Linux, Fedora/RHEL/openSUSE)
+├── weqi.spec             # Специфікація RPM
+├── package-exe.sh        # Каталог .exe (Windows, запускати у Windows)
+├── package-appimage.sh   # .AppImage (Linux, будь-який дистрибутив)
 ├── weqi.desktop          # Запис робочого столу AppImage
-├── weqi.png              # Іконка AppImage (512×512)
+├── weqi.png              # Значок AppImage (512×512)
 └── README.md
 ```
 
-- **.deb**: `cd dist && ./package-deb.sh` → `weqi_0.1.0_amd64.deb`
-- **.rpm**: `cd dist && ./package-rpm.sh` → `weqi-0.1.0-1.fc44.x86_64.rpm`
-- **.exe**: запустіть `./package-exe.sh` на Windows → каталог `weqi-win/` (використовує `windeployqt`)
-- **.AppImage**: `cd dist && ./package-appimage.sh` → `Weqi-0.1.0-x86_64.AppImage` (один файл, без встановлення)
+- **.deb**: `cd dist && ./package-deb.sh` → `weqi_2.0.0_amd64.deb`
+- **.rpm**: `cd dist && ./package-rpm.sh` → `weqi-2.0.0-1.fc44.x86_64.rpm`
+- **.exe**: у Windows `./package-exe.sh` → `weqi-win/` (`windeployqt`)
+- **.AppImage**: `cd dist && ./package-appimage.sh` → `Weqi-2.0.0-x86_64.AppImage`
+- **.tar.gz / zip для Windows**: формуються GitHub Actions
 
-Бінарний файл шукає `ai_adapter/main.py` відносно виконуваного файлу або в `/usr/share/weqi/ai_adapter/main.py`, коли встановлений через пакет.
+Бінарник шукає `ai_adapter/main.py` поруч із собою, а встановлений пакет — `/usr/share/weqi/ai_adapter/main.py`.
+
+**GitHub Actions** (`.github/workflows/release.yml`) формує всі артефакти при ручному запуску або push тегу `v*`: Linux `.deb`, `.rpm`, `.AppImage`, `-linux-x86_64.tar.gz` та Windows `-win64.zip`. Для тегів `v*` усі 5 файлів додаються до GitHub Release.
 
 ## Використання
 
-- **Вибір фігури**: клацніть лівою кнопкою миші будь-яку фігуру, щоб виділити її.
-- **Хід фігурою**: після вибору клацніть цільову клітинку. Локальний рушій перевіряє легальність ходу.
-- **Скасування ходу**: використовуйте кнопку «Скасувати хід», щоб повернути хід назад.
-- **Нова партія**: почніть нову партію зі сторінки гри або головного екрана.
-- **ШІ проти ШІ**: оберіть двох постачальників ШІ та використовуйте «Почати / Пауза / Продовжити / Стоп» для керування автоматичною партією.
-- **Зміна мови**: відкрийте «Налаштування → Мова» та оберіть одну з 7 підтримуваних мов (або «Слідувати за системою»).
+- **Вибрати фігуру**: лівий клік підсвічує легальні ходи.
+- **Зробити хід**: клікніть цільову клітинку; локальний рушій перевіряє легальність.
+- **Скасувати хід**: кнопка «Скасувати».
+- **Нова гра**: з головної сторінки або сторінки гри.
+- **ШІ проти ШІ**: виберіть двох провайдерів і керуйте кнопками Пуск / Пауза / Продовжити / Стоп.
+- **Мова**: Налаштування → Мова (7 мов або «Як у системі»).
+- **Інтеграція DSH**: увімкніть локальний міст у Налаштування → AI Providers або запустіть `weqi --bridge`, щоб плагін DeepSeek Harness (DSH) керував Weqi; також можна вибрати «DeepSeek Harness（DSH）» як суперника в Weqi й запросити DSH до гри.
 
 ## Додавання моделі ШІ
 
-Щоб грати проти ШІ, спочатку потрібно додати постачальника ШІ в **Налаштування → AI Providers**. Кожен постачальник має 5 полів:
+Відкрийте **Налаштування → AI Providers** та виберіть провайдера зі списку **Провайдер моделі** (24 пресети з оригінальними літерними значками й офіційними назвами: `deepseek`, `qwen`, `openai`, `glm`, `kimi`, `siliconflow`, `gemini`, `grok`, `openrouter`, `groq`, `mistral`, `together`, `fireworks`, Doubao, Qianfan, Hunyuan, MiniMax, StepFun, Spark, SenseNova, локальні Ollama / LM Studio / vLLM, **DeepSeek Harness（DSH）** та **Власний**).
 
-| Поле | Що заповнити |
-| --- | --- |
-| **Назва** | Відображувана назва на ваш вибір, напр. `DeepSeek`, `Qwen`, `豆包`. |
-| **Тип постачальника** | Усі моделі нижче використовують API, сумісні з OpenAI, тому впишіть `OpenAI Compatible`. |
-| **Base URL** | Кінцева точка API постачальника (див. таблицю нижче). |
-| **API Key** | Ваш приватний ключ API з консолі постачальника. Зберігається лише у вашому локальному каталозі даних користувача, ніколи в проєкті. |
-| **Модель** | Точна назва моделі (див. таблицю нижче). |
+Пресет автоматично заповнює назву, тип, Base URL і рекомендовані моделі — достатньо ввести **API Key** і вибрати модель. режим **Власний** відкриває ручне редагування полів і кнопку **Отримати моделі**, яка завантажує весь список із `{baseUrl}/models` (з пагінацією) у випадаючий список.
 
-### Рекомендовані налаштування для популярних постачальників
+Для кожного провайдера окремо можна ввімкнути **Швидкість (лише моделі gpt)**: **Максимальна / Стандартна / Глибока** (зберігається для конкретного провайдера, не глобально). Максимальна надсилає один запит, обмежує `max_tokens` (`reasoning_effort=low` для модельних мислення), пропускає повтори через мову й обрізає історію,щоб уникнути тайм-аутів наприкінці партії.
 
-Усі постачальники нижче надають кінцеву точку, сумісну з OpenAI, тому для кожного встановіть **Тип постачальника** = `OpenAI Compatible`.
+| Провайдер | Base URL | Модель (приклад) |
+| --- | --- | --- |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat`, `deepseek-reasoner` |
+| **Qwen** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus`, `qwen-turbo` |
+| **Doubao** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini`, `gpt-4o` |
+| **Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` |
+| **DeepSeek Harness（DSH）** | `http://127.0.0.1:31812/v1` | завантажується з `/v1/models` плагіна DSH |
 
-| Постачальник | Base URL | Модель (приклад) | Де отримати API Key |
-| --- | --- | --- | --- |
-| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` | platform.deepseek.com |
-| **Qwen (通义千问)** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | bailian.console.aliyun.com |
-| **豆包 (Doubao)** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` | console.volcengine.com/ark |
-| **ChatGPT (OpenAI)** | `https://api.openai.com/v1` | `gpt-4o` | platform.openai.com |
-| **元宝 (Tencent Hunyuan)** | `https://api.hunyuan.cloud.tencent.com/v1` | `hunyuan-turbo` | console.cloud.tencent.com/hunyuan |
-| **Gemini (Google)** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` | aistudio.google.com |
-| **MiniMax** | `https://api.minimax.chat/v1` | `MiniMax-Text-01` | platform.minimaxi.com |
-| **Kimi (Moonshot)** | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` | platform.moonshot.cn |
-| **Mimo (Xiaomi)** | `https://api.mimo.ai/v1` | `mimo-1` | platform.mimo.ai |
-| **Claude (Anthropic)** | `https://api.anthropic.com/v1` | `claude-sonnet-4-20250514` | console.anthropic.com |
-| **Grok (xAI)** | `https://api.x.ai/v1` | `grok-2-latest` | console.x.ai |
+> **Увага:** назви моделей та адреси часто змінюються; для посередників використовуйте **Власний → Отримати моделі**. API Key зберігається лише в каталозі даних користувача, ніколи в проєкті.
 
-> **Примітка:** Назви моделей і кінцеві точки часто змінюються. Завжди перевіряйте офіційну документацію постачальника щодо актуального ID моделі та Base URL. Поле «Назва» — це лише мітка на ваш вибір, воно не впливає на те, який API викликається.
+## Міст DSH (DeepSeek Harness)
+
+Weqi та плагін DSH пов'язуються в обох напрямках через loopback:
+
+- **Керуючий міст Weqi** (`127.0.0.1:31811`, `--bridge [--bridge-port=N]` або перемикач у Налаштуваннях): при запуску записує `bridge.json` (`port`, `token`, `pid`, `executable`, `protocol`, права 0600) у каталог даних і видаляє при виході. Усі запити вимагають `Authorization: Bearer <token>`; `POST /api/v1/move` завжди перевіряє легальність ходу.
+  - `GET /api/v1/status`: FEN, хід, легальні ходи, останній хід, історія, результат, стан ШІ та `bridgeOwner`
+  - `GET /api/v1/events`: SSE з `status`, `move` (`actor: human|ai|bridge`), `game_over`, `undo`, `reset`
+  - `POST /api/v1/move` `{"uci":"e2e4"}` · `POST /api/v1/new-game` `{"aiEnabled":false,"aiSide":"white|black","providerId":"..."}` · `POST /api/v1/undo` · `POST /api/v1/chat` `{"message":"..."}`
+  - Плагін DSH може запускати Weqi, запрошувати користувача або грати проти іншого налаштованого в Weqi ШІ.
+- **Провайдер DSH** (`http://127.0.0.1:31812/v1`): плагін надає `GET /v1/models` і `POST /v1/chat/completions` (сумісний з OpenAI, роль `system`, SSE/JSON, через сервіс `llm` хоста DSH). Вибравши «DeepSeek Harness（DSH）» у Weqi, користувач запрошує DSH до гри.
+
+Напрямки взаємовиключні: партія, розпочата DSH, має `bridgeOwner=true` (вбудований ШІ Weqi керує лише стороною `aiSide`); якщо користувач обирає DSH суперником у Weqi, керуючий міст не втручається.
 
 ## Зберігання даних
 
-- **Налаштування та профіль**: зберігаються в каталозі даних користувача системи (наприклад, `~/.local/share/Weqi/` у Linux).
-- **Конфігурація постачальників ШІ**: зберігається окремо в каталозі даних користувача, ніколи в проєкті.
-- **Історія партій та збережені партії**: зберігаються в каталозі даних користувача.
+- **Налаштування та профіль**: каталог даних користувача (у Linux і організація, і застосунок називаються `Weqi`: `~/.local/share/Weqi/Weqi/`).
+- **Конфігурація провайдерів**: `config/ai_providers.json`, включно з `gptSpeed` для кожного провайдера; ніколи в проєкті.
+- **Облікові дані мосту DSH**: `bridge.json` (0600), існує лише поки міст увімкнено.
+- **Історія та збережені партії**: каталог даних користувача.
 
 ## Ліцензія
 

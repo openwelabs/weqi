@@ -4,11 +4,25 @@
 # 依赖: curl, qmake6（或 qmake），首次运行会自动下载 linuxdeploy 工具。
 set -euo pipefail
 
-cd "$(dirname "$0")"
+DIST_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$DIST_DIR/.." && pwd)"
+cd "$DIST_DIR"
 
 APP="Weqi"
-VERSION="0.1.0"
+VERSION="$(sed -n 's/^[[:space:]]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -1)"
 OUTPUT="${APP}-${VERSION}-x86_64.AppImage"
+
+# 从源码构建，使用根目录 ai_adapter
+BUILD_DIR="${WEQI_BUILD_DIR:-$ROOT_DIR/build}"
+if [ -n "${WEQI_BINARY:-}" ]; then
+    BIN="$WEQI_BINARY"
+else
+    cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$BUILD_DIR" -j
+    BIN="$BUILD_DIR/Weqi"
+fi
+[ -f "$BIN" ] || { echo "错误: 找不到编译产物 $BIN" >&2; exit 1; }
+ADAPTER="$ROOT_DIR/ai_adapter"
 
 # 定位 qmake（linuxdeploy-plugin-qt 需要）
 QMAKE_BIN="$(command -v qmake6 || command -v qmake || true)"
@@ -46,13 +60,13 @@ mkdir -p "$APPDIR/usr/bin/ai_adapter/providers"
 mkdir -p "$APPDIR/usr/share/applications"
 mkdir -p "$APPDIR/usr/share/icons/hicolor/512x512/apps"
 
-cp Weqi "$APPDIR/usr/bin/Weqi"
-cp ai_adapter/main.py "$APPDIR/usr/bin/ai_adapter/main.py"
-cp ai_adapter/parser.py "$APPDIR/usr/bin/ai_adapter/parser.py"
-cp ai_adapter/providers/__init__.py "$APPDIR/usr/bin/ai_adapter/providers/__init__.py"
-cp ai_adapter/providers/openai_compatible.py "$APPDIR/usr/bin/ai_adapter/providers/openai_compatible.py"
-cp weqi.desktop "$APPDIR/usr/share/applications/weqi.desktop"
-cp weqi.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/weqi.png"
+cp "$BIN" "$APPDIR/usr/bin/Weqi"
+cp "$ADAPTER/main.py" "$APPDIR/usr/bin/ai_adapter/main.py"
+cp "$ADAPTER/parser.py" "$APPDIR/usr/bin/ai_adapter/parser.py"
+cp "$ADAPTER/providers/__init__.py" "$APPDIR/usr/bin/ai_adapter/providers/__init__.py"
+cp "$ADAPTER/providers/openai_compatible.py" "$APPDIR/usr/bin/ai_adapter/providers/openai_compatible.py"
+cp "$DIST_DIR/weqi.desktop" "$APPDIR/usr/share/applications/weqi.desktop"
+cp "$DIST_DIR/weqi.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/weqi.png"
 
 # 额外收集 Wayland 平台插件（linuxdeploy-plugin-qt 默认只收集 xcb）
 # 在 Wayland 会话（如 niri）下 Qt 优先使用 wayland 插件，缺失会导致启动失败

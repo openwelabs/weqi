@@ -1,0 +1,123 @@
+name: Build Packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux (.deb / .rpm / .AppImage / .tar.gz)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ \
+            qt6-base-dev qt6-base-dev-tools \
+            python3 rpm libfuse2 file binutils patchelf desktop-file-utils
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+
+      - name: Test
+        run: |
+          ctest --test-dir build --output-on-failure
+          python3 scripts/check_i18n.py
+          python3 ai_adapter/test_i18n_ai.py
+
+      - name: Package deb, rpm, AppImage and tar.gz
+        env:
+          WEQI_BINARY: ${{ github.workspace }}/build/Weqi
+        run: |
+          VERSION="$(sed -n 's/^[[:space:]]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
+          mkdir -p dist/pkg
+          STAGE="$(mktemp -d)"
+          cp "$WEQI_BINARY" "$STAGE/Weqi"
+          cp -r ai_adapter "$STAGE/ai_adapter"
+          cp README.md "$STAGE/README.md"
+          cp dist/weqi.desktop dist/weqi.png "$STAGE/"
+          tar -C "$STAGE" -czf "dist/pkg/Weqi-${VERSION}-linux-x86_64.tar.gz" .
+          rm -rf "$STAGE"
+          (
+            cd dist
+            ./package-deb.sh
+            ./package-rpm.sh
+            ./package-appimage.sh
+            mv -f *.deb *.rpm *.AppImage pkg/
+          )
+          ls -lh dist/pkg/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/pkg/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2019_64'
+          cache: true
+
+      - name: Build
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${QT_ROOT_DIR}"
+          cmake --build build --config Release -j
+
+      - name: Test
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package Windows zip
+        shell: bash
+        env:
+          WEQI_BINARY: ${{ github.workspace }}/build/Release/Weqi.exe
+        run: |
+          VERSION="$(sed -n 's/^[[:space:]]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -1)"
+          mkdir -p dist/pkg
+          (cd dist && ./package-exe.sh)
+          powershell -NoProfile -Command \
+            "Compress-Archive -Path 'dist/weqi-win/*' -DestinationPath \"dist/pkg/Weqi-${VERSION}-win64.zip\" -Force"
+          ls -lh dist/pkg/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: dist/pkg/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Attach all packages to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: packages/*
+          generate_release_notes: true

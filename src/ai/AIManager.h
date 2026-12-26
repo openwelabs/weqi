@@ -36,7 +36,11 @@ public:
                      const QString &turn, const QStringList &moveHistory,
                      const QStringList &legalMoves,
                      const QString &lastError = QString(),
-                     const QString &language = QStringLiteral("en"));
+                     const QString &language = QStringLiteral("en"),
+                     const QString &gptSpeed = QString());
+
+    // 获取指定 Provider 的可用模型列表（异步，调用 /models）
+    bool requestModels(const AIProvider &provider, int timeoutMs = 15000);
 
     // 取消当前请求
     void cancel();
@@ -50,7 +54,7 @@ public:
     // 设置 AI Adapter 脚本路径（默认自动探测）
     void setAdapterPath(const QString &path) { m_adapterPath = path; }
 
-    // 设置请求超时（毫秒，默认 60000）
+    // 设置请求超时（毫秒，默认 45000）
     void setTimeoutMs(int ms) { m_timeoutMs = ms; }
 
 signals:
@@ -60,21 +64,41 @@ signals:
     // 请求失败（网络错误、超时、Python 崩溃、JSON 解析失败等）
     void failed(const QString &error);
 
+    // AI 流式思考/回复片段（实时显示）
+    void thinkingProgress(const QString &text);
+
+    // 模型列表获取成功
+    void modelsReady(const QStringList &models);
+
 private slots:
+    void onReadyReadStandardOutput();
+    void onProcessStarted();
+    void onProcessError(QProcess::ProcessError error);
     void onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus);
     void onTimeout();
 
 private:
-    // 解析 QProcess 输出，提取 UCI 走法
-    void parseOutput(const QByteArray &output);
+    // 逐行解析适配器 NDJSON 输出（思考片段实时转发，末行结果留待 finished 处理）
+    void consumeStdoutLines(const QByteArray &chunk);
+
+    // 启动适配器子进程发送一次 JSON 请求
+    bool startProcess(const QJsonObject &request, int timeoutMs);
 
     // 探测 AI Adapter 脚本路径
     QString resolveAdapterPath() const;
 
+    enum class Action { Move, ListModels };
+    Action m_action = Action::Move;
+
     QProcess *m_process = nullptr;
     QTimer *m_timer = nullptr;
     bool m_busy = false;
+    QByteArray m_pendingPayload;
+    QByteArray m_stdoutBuffer;
+    QByteArray m_finalResponse;
+    QString m_stderrBuffer;
     QString m_pythonPath = QStringLiteral("python3");
     QString m_adapterPath;
-    int m_timeoutMs = 60000;
+    int m_timeoutMs = 45000;
+    int m_requestTimeoutMs = 45000;
 };

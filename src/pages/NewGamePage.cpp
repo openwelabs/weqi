@@ -113,7 +113,7 @@ void NewGamePage::onShown()
     if (m_whiteNameEdit->text().isEmpty())
         m_whiteNameEdit->setText(m_window->profile()->playerName());
     if (m_blackNameEdit->text().isEmpty())
-        m_blackNameEdit->setText(QStringLiteral("对手"));
+        m_blackNameEdit->setText(tr("对手"));
 }
 
 void NewGamePage::startGame()
@@ -123,7 +123,7 @@ void NewGamePage::startGame()
                                   ? m_window->profile()->playerName()
                                   : m_whiteNameEdit->text().trimmed();
     const QString blackName = m_blackNameEdit->text().trimmed().isEmpty()
-                                  ? QStringLiteral("对手")
+                                  ? tr("对手")
                                   : m_blackNameEdit->text().trimmed();
 
     if (mode == GameMode::HumanVsAI) {

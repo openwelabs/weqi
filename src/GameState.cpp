@@ -71,6 +71,22 @@ void GameState::setCastlingRights(PieceColor color, bool kingside, bool queensid
     }
 }
 
+void GameState::setCastlingKingside(PieceColor color, bool allowed)
+{
+    if (color == PieceColor::White)
+        m_castleWK = allowed;
+    else
+        m_castleBK = allowed;
+}
+
+void GameState::setCastlingQueenside(PieceColor color, bool allowed)
+{
+    if (color == PieceColor::White)
+        m_castleWQ = allowed;
+    else
+        m_castleBQ = allowed;
+}
+
 void GameState::setEnPassant(int row, int col)
 {
     m_enPassantRow = row;
@@ -170,11 +186,13 @@ bool GameState::fromFen(const QString &fen)
         return false;
 
     QVector<ChessPiece> squares(kBoardSize * kBoardSize);
+    int whiteKings = 0;
+    int blackKings = 0;
     for (int r = 0; r < kBoardSize; ++r) {
         const QString &rank = ranks[r];
         int col = 0;
         for (const QChar &ch : rank) {
-            if (ch.isDigit()) {
+            if (ch >= QChar('1') && ch <= QChar('8')) {
                 col += ch.digitValue();
             } else {
                 if (col >= kBoardSize)
@@ -190,6 +208,12 @@ bool GameState::fromFen(const QString &fen)
                 default: return false;
                 }
                 const PieceColor color = ch.isUpper() ? PieceColor::White : PieceColor::Black;
+                if (type == PieceType::King) {
+                    if (color == PieceColor::White)
+                        ++whiteKings;
+                    else
+                        ++blackKings;
+                }
                 squares[r * kBoardSize + col] = ChessPiece(type, color);
                 ++col;
             }
@@ -197,6 +221,9 @@ bool GameState::fromFen(const QString &fen)
         if (col != kBoardSize)
             return false;
     }
+    // 每方必须恰好有一个王
+    if (whiteKings != 1 || blackKings != 1)
+        return false;
 
     // 回合
     PieceColor turn = PieceColor::White;
@@ -237,10 +264,18 @@ bool GameState::fromFen(const QString &fen)
     // 半回合与完整回合数（可选）
     int halfmove = 0;
     int fullmove = 1;
-    if (parts.size() >= 5)
-        halfmove = parts[4].toInt();
-    if (parts.size() >= 6)
-        fullmove = parts[5].toInt();
+    if (parts.size() >= 5) {
+        bool ok = false;
+        halfmove = parts[4].toInt(&ok);
+        if (!ok || halfmove < 0)
+            return false;
+    }
+    if (parts.size() >= 6) {
+        bool ok = false;
+        fullmove = parts[5].toInt(&ok);
+        if (!ok || fullmove < 1)
+            return false;
+    }
 
     // 全部解析成功，提交
     m_squares = squares;

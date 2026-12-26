@@ -23,13 +23,14 @@ namespace {
 Move uciToMove(const QString &uci)
 {
     Move move;
-    if (uci.size() < 4)
+    const QString clean = uci.trimmed().toLower();
+    if (clean.size() != 4 && clean.size() != 5)
         return move;
 
-    const QChar f1 = uci.at(0);
-    const QChar r1 = uci.at(1);
-    const QChar f2 = uci.at(2);
-    const QChar r2 = uci.at(3);
+    const QChar f1 = clean.at(0);
+    const QChar r1 = clean.at(1);
+    const QChar f2 = clean.at(2);
+    const QChar r2 = clean.at(3);
 
     if (f1 < 'a' || f1 > 'h' || r1 < '1' || r1 > '8'
         || f2 < 'a' || f2 > 'h' || r2 < '1' || r2 > '8')
@@ -40,14 +41,13 @@ Move uciToMove(const QString &uci)
     move.toCol = f2.toLatin1() - 'a';
     move.toRow = 7 - (r2.toLatin1() - '1');
 
-    if (uci.size() >= 5) {
-        const QChar promo = uci.at(4).toLower();
-        switch (promo.toLatin1()) {
+    if (clean.size() == 5) {
+        switch (clean.at(4).toLatin1()) {
         case 'q': move.promotion = PieceType::Queen;  move.isPromotion = true; break;
         case 'r': move.promotion = PieceType::Rook;   move.isPromotion = true; break;
         case 'b': move.promotion = PieceType::Bishop; move.isPromotion = true; break;
         case 'n': move.promotion = PieceType::Knight; move.isPromotion = true; break;
-        default: break;
+        default: return Move();
         }
     }
 
@@ -138,21 +138,25 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // 用规则引擎验证
+    // 用规则引擎验证，并使用完整合法走法对象推进局面
     const QVector<Move> legalMoves = ChessRules::getLegalMoves(state, move.fromRow, move.fromCol);
+    Move chosen;
     bool isLegal = false;
     for (const Move &m : legalMoves) {
-        if (m.toRow == move.toRow && m.toCol == move.toCol) {
-            if (move.isPromotion && m.promotion != move.promotion)
-                continue;
-            isLegal = true;
-            break;
-        }
+        if (m.toRow != move.toRow || m.toCol != move.toCol)
+            continue;
+        // 升变必须显式指定升变棋子，且与目标一致
+        if (m.isPromotion != move.isPromotion
+            || (m.isPromotion && m.promotion != move.promotion))
+            continue;
+        chosen = m;
+        isLegal = true;
+        break;
     }
 
     if (isLegal) {
         // 应用走法，输出新 FEN（供自动化测试推进对局）
-        const GameState newState = ChessRules::makeMove(state, move);
+        const GameState newState = ChessRules::makeMove(state, chosen);
         QJsonObject result;
         result[QStringLiteral("legal")] = true;
         result[QStringLiteral("new_fen")] = newState.toFen();

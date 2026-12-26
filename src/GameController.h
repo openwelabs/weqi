@@ -46,6 +46,19 @@ public:
     // 获取 (row,col) 处棋子的合法走法
     QVector<Move> legalMoves(int row, int col) const;
 
+    // 按 UCI 字符串（如 "e2e4"、"e7e8q"）尝试走子，用于外部控制桥。
+    // 升变默认取后；不合法时返回 false 并通过 error 输出原因。
+    bool tryMoveUci(const QString &uci, QString *error = nullptr);
+
+    // 当前方所有合法走法的 UCI 列表（用于控制桥 status/events）
+    QStringList legalUciMoves() const;
+
+    // 最后一步的 UCI 字符串（无历史时为空）
+    QString lastMoveUci() const;
+
+    // 在 AI 聊天面板显示一条来自控制桥的消息
+    void emitBridgeMessage(const QString &message);
+
     // 尝试走子。若为升变走法，返回 false 并发出 promotionRequired 信号，
     // 等待 UI 选择升变目标后调用 completePromotion。
     // 成功执行返回 true。
@@ -62,6 +75,10 @@ public:
 
     // 从 FEN 恢复局面（用于 Continue Game）；解析失败返回 false
     bool loadFen(const QString &fen);
+
+    // 从起始 FEN 与 UCI 走法列表恢复完整对局（含棋谱、重复局面与 AI 触发）
+    // startFen 为空表示标准初始局面；解析或走法校验失败返回 false
+    bool loadGame(const QString &startFen, const QStringList &uciMoves);
 
     // 当前将军/将死/逼和状态描述（用于状态栏）
     QString statusText() const;
@@ -125,13 +142,15 @@ public:
     // 黑方是否为 AI
     bool isBlackAI() const { return m_blackIsAI; }
 
-    // 白方 AI Provider 名称（若白方为 AI）
+    // 白方 AI Provider ID / 名称 / 模型（若白方为 AI）
+    QString whiteAIProviderId() const { return m_whiteProvider.id; }
     QString whiteAIProviderName() const { return m_whiteProvider.name; }
 
     // 白方 AI 模型（若白方为 AI）
     QString whiteAIModel() const { return m_whiteProvider.model; }
 
-    // 黑方 AI Provider 名称（若黑方为 AI）
+    // 黑方 AI Provider ID / 名称 / 模型（若黑方为 AI）
+    QString blackAIProviderId() const { return m_blackProvider.id; }
     QString blackAIProviderName() const { return m_blackProvider.name; }
 
     // 黑方 AI 模型（若黑方为 AI）
@@ -169,6 +188,9 @@ signals:
     // AI 走法合法并已执行后，发出 AI 聊天内容（可能为空）及对应方（白/黑）
     void aiMessageReady(const QString &message, PieceColor color);
 
+    // AI 流式思考/回复片段（实时显示；空字符串表示清空）
+    void aiThinkingProgress(const QString &text);
+
     // AI vs AI 运行状态变化（running/paused 表示当前状态）
     void aiVsAiStateChanged(bool running, bool paused);
 
@@ -199,6 +221,9 @@ private:
     // 将 UCI 走法（如 "e2e4"）转换为 Move 结构
     Move uciToMove(const QString &uci) const;
 
+    // 在指定局面下将 SAN 解析为合法走法
+    Move resolveMoveFromSanForState(const GameState &state, const QString &san) const;
+
     // 将 Move 结构转换为 UCI 走法字符串（如 "e2e4"、"e7e8q"）
     QString moveToUci(const Move &move) const;
 
@@ -210,6 +235,10 @@ private:
 
     Result m_result = Result::Ongoing;
     QString m_resultReason;
+    // 同一局只结算一次 gameOver，避免悔棋后重复计分/存档
+    bool m_gameOverEmitted = false;
+    // 防止信号槽在 applyMove 期间重入控制器
+    bool m_applyingMove = false;
 
     // 待完成的升变走法
     Move m_pendingPromotion;
@@ -233,6 +262,9 @@ private:
     bool m_aiThinking = false;
     QString m_aiThinkingName;
     QString m_aiThinkingModel;
+    // 当前在途 AI 请求标识（0 表示无在途请求），用于丢弃切换对局后的过期响应
+    int m_aiExpectedRequestId = 0;
+    int m_aiRequestCounter = 0;
     int m_aiRetryCount = 0;   // 当前 AI 走法重试次数
     QString m_aiPendingUci;   // 待验证的 AI 走法
     QString m_aiLastError;    // 上次 AI 选错的走法（用于自动调教重试反馈）

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QString>
+#include <QJsonDocument>
+#include <QJsonParseError>
 
 // 统一管理用户数据目录。
 // 数据存放在系统用户数据目录（QStandardPaths::AppDataLocation），
@@ -26,4 +28,11 @@ public:
     static QString aiProvidersFile();   // config/ai_providers.json
     static QString playerFile();        // profile/player.json
     static QString currentGameFile();   // saves/current_game.json
+    static QString bridgeFile();        // bridge.json（DSH 控制桥凭据，0600）
+
+    // 安全的 JSON 读写：readJson 报告解析错误；writeJsonAtomic 使用 QSaveFile 原子落盘
+    static bool readJson(const QString &path, QJsonDocument &doc,
+                         QJsonParseError *error = nullptr);
+    static bool writeJsonAtomic(const QString &path, const QJsonDocument &doc,
+                                bool privatePermissions = false);
 };

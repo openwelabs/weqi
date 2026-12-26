@@ -836,4 +836,155 @@
         <translation>%1 個のプロバイダーを設定済み</translation>
     </message>
 </context>
+    <context>
+        <name>AIManager</name>
+        <message>
+            <source>AI 请求失败</source>
+            <translation>AI リクエスト失敗</translation>
+        </message>
+        <message>
+            <source>AI 未返回有效走法</source>
+            <translation>AI が有効な手を返しませんでした</translation>
+        </message>
+        <message>
+            <source>无法启动 Python（请确认已安装 python3）</source>
+            <translation>Python を起動できません（python3 をインストールしてください）</translation>
+        </message>
+        <message>
+            <source>AI 进程异常退出: %1</source>
+            <translation>AI プロセスが異常終了しました: %1</translation>
+        </message>
+        <message>
+            <source>AI 进程异常退出</source>
+            <translation>AI プロセスが異常終了しました</translation>
+        </message>
+        <message>
+            <source>AI 请求超时</source>
+            <translation>AI リクエストがタイムアウトしました</translation>
+        </message>
+        <message>
+            <source>无法启动 AI 请求</source>
+            <translation>AI リクエストを開始できません</translation>
+        </message>
+        <message>
+            <source>AI 连续多次返回无效走法，已停止。</source>
+            <translation>AI が無効な手を繰り返し返したため停止しました。</translation>
+        </message>
+        <message>
+            <source>AI 思考过程</source>
+            <translation>AI の思考</translation>
+        </message>
+        <message>
+            <source>等待 AI 输出…</source>
+            <translation>AI の出力を待機中…</translation>
+        </message>
+        <message>
+            <source>选择服务商</source>
+            <translation>サービス選択</translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation>カスタム</translation>
+        </message>
+        <message>
+            <source>输入 API Key</source>
+            <translation>API Key を入力</translation>
+        </message>
+        <message>
+            <source>请填写 API Key。</source>
+            <translation>API Key を入力してください。</translation>
+        </message>
+        <message>
+            <source>请填写名称、Base URL 与模型。</source>
+            <translation>名称、Base URL、モデルを入力してください。</translation>
+        </message>
+        <message>
+            <source>选择服务商后自动填入地址与模型，只需输入 API Key；也可切到自定义手动填写。API Key 仅保存在系统用户数据目录。</source>
+            <translation>サービス選ぶと Base URL とモデルが自動入力されます。API Key を入力するだけです。カスタムに切り替えれば手動編集もできます。API Key はユーザーデータディレクトリにのみ保存されます。</translation>
+        </message>
+        <message>
+            <source>选择模型提供商</source>
+            <translation>モデルプロバイダー</translation>
+        </message>
+        <message>
+            <source>下拉选择服务商后只需填 API Key 并选模型；选「自定义」可手填地址。API Key 仅保存在系统用户数据目录。</source>
+            <translation>ドロップダウンでサービス選び、API Key を入力してモデルを選ぶだけです。「カスタム」で URL を手入力できます。API Key はユーザーデータディレクトリにのみ保存されます。</translation>
+        </message>
+        <message>
+            <source>获取模型</source>
+            <translation>モデル取得</translation>
+        </message>
+        <message>
+            <source>获取中…</source>
+            <translation>取得中…</translation>
+        </message>
+        <message>
+            <source>请先填写 Base URL。</source>
+            <translation>先に Base URL を入力してください。</translation>
+        </message>
+        <message>
+            <source>无法启动模型列表请求。</source>
+            <translation>モデル一覧の取得を開始できません。</translation>
+        </message>
+        <message>
+            <source>未获取到可用模型，请手动填写。</source>
+            <translation>モデルが取得できませんでした。手動で入力してください。</translation>
+        </message>
+        <message>
+            <source>获取模型失败：%1</source>
+            <translation>モデルの取得に失敗しました：%1</translation>
+        </message>
+        <message>
+            <source>获取模型列表失败</source>
+            <translation>モデル一覧の取得に失敗しました</translation>
+        </message>
+        <message>
+            <source>设置速度（仅 gpt 模型）</source>
+            <translation>速度を設定（gpt モデルのみ）</translation>
+        </message>
+        <message>
+            <source>极速</source>
+            <translation>最速</translation>
+        </message>
+        <message>
+            <source>标准</source>
+            <translation>標準</translation>
+        </message>
+        <message>
+            <source>深度</source>
+            <translation>深く</translation>
+        </message>
+        <message>
+            <source>启用 DSH 控制桥（仅本机）</source>
+            <translation>DSH 制御ブリッジを有効化（ローカルのみ）</translation>
+        </message>
+        <message>
+            <source>控制桥已启动：127.0.0.1:%1，凭据见 bridge.json（仅本机可访问）</source>
+            <translation>ブリッジ起動中：127.0.0.1:%1、認証情報は bridge.json（ローカルのみ）</translation>
+        </message>
+        <message>
+            <source>控制桥未启用；DSH 插件可通过 --bridge 启动 Weqi。</source>
+            <translation>ブリッジ無効；DSH プラグインは --bridge で Weqi を起動できます。</translation>
+        </message>
+        <message>
+            <source>测试 DSH 连接</source>
+            <translation>DSH 接続をテスト</translation>
+        </message>
+        <message>
+            <source>测试中…</source>
+            <translation>テスト中…</translation>
+        </message>
+        <message>
+            <source>无法启动 DSH 连接测试。</source>
+            <translation>DSH 接続テストを開始できません。</translation>
+        </message>
+        <message>
+            <source>DSH 连接正常，发现 %1 个模型。</source>
+            <translation>DSH 接続正常、%1 個のモデルを検出。</translation>
+        </message>
+        <message>
+            <source>DSH 连接失败：%1</source>
+            <translation>DSH 接続失敗：%1</translation>
+        </message>
+    </context>
 </TS>

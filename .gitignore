@@ -2,9 +2,20 @@
 build/
 build-*/
 
-# AppImage 打包产物（体积大，不入库）
+# 打包产物与二进制（不入库，由脚本从源码构建）
 dist/*.AppImage
 dist/squashfs-root/
+dist/Weqi
+dist/weqi-win/
+dist/*.deb
+dist/*.rpm
+dist/pkg/
+dist/*.tar.gz
+dist/ai_adapter/
+
+# Python 缓存
+__pycache__/
+*.pyc
 
 # Qt / CMake 生成文件
 CMakeCache.txt

@@ -8,17 +8,20 @@
 #include <QFont>
 #include <QPushButton>
 #include <QListWidget>
+#include <QScrollArea>
+#include <QTextEdit>
 #include <QScrollBar>
 #include <QMessageBox>
-#include <QPropertyAnimation>
-#include <QGraphicsOpacityEffect>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QFile>
 #include <QDir>
 #include <QDateTime>
 #include <QTimer>
 #include <QEvent>
+#include <QPropertyAnimation>
+#include <QUuid>
 
 #include "MainWindow.h"
 #include "ChessBoard.h"
@@ -107,8 +110,14 @@ void GamePage::setupUi()
     m_aiChatDialogBlack->setParent(boardContainer);
     boardContainer->installEventFilter(this);
 
-    // 右侧信息区
-    bodyLayout->addWidget(createSidePanel(), 0);
+    // 右侧信息区：外层可滚动，避免窗口较矮时思考面板被布局压扁
+    auto *sideScroll = new QScrollArea(this);
+    sideScroll->setWidgetResizable(true);
+    sideScroll->setFrameShape(QFrame::NoFrame);
+    sideScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sideScroll->setFixedWidth(340);
+    sideScroll->setWidget(createSidePanel());
+    bodyLayout->addWidget(sideScroll, 0);
 
     rootLayout->addLayout(bodyLayout, 1);
 
@@ -128,6 +137,8 @@ void GamePage::setupUi()
     // AI 相关信号
     connect(m_window->controller(), &GameController::aiThinkingChanged,
             this, &GamePage::onAIThinkingChanged);
+    connect(m_window->controller(), &GameController::aiThinkingProgress,
+            this, &GamePage::onAIThinkingProgress);
     connect(m_window->controller(), &GameController::aiRequestFailed,
             this, &GamePage::onAIRequestFailed);
     connect(m_window->controller(), &GameController::aiMessageReady,
@@ -145,7 +156,8 @@ QWidget *GamePage::createSidePanel()
     // 宽度需容纳各语言下最长的按钮文本（如乌克兰语"Скасувати хід"），避免截断。
     panel->setFixedWidth(320);
     panel->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 18px; }").arg(UiTheme::kPanelBg.name()));
+        "QFrame { background-color: %1; border-radius: 18px; }"
+        " QLabel { background: transparent; border: none; }").arg(UiTheme::kPanelBg.name()));
 
     auto *layout = new QVBoxLayout(panel);
     layout->setContentsMargins(20, 20, 20, 20);
@@ -199,7 +211,7 @@ QWidget *GamePage::createInfoCard(const QString &title, const QString &value)
 {
     auto *card = new QFrame(this);
     card->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 14px; }").arg(UiTheme::kCardBg.name()));
+        "QFrame { background-color: %1; border-radius: 14px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kCardBg.name()));
 
     auto *layout = new QVBoxLayout(card);
     layout->setContentsMargins(16, 12, 16, 12);
@@ -230,7 +242,7 @@ QWidget *GamePage::createMovePanel()
 {
     auto *card = new QFrame(this);
     card->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 14px; }").arg(UiTheme::kCardBg.name()));
+        "QFrame { background-color: %1; border-radius: 14px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kCardBg.name()));
 
     auto *layout = new QVBoxLayout(card);
     layout->setContentsMargins(16, 12, 16, 12);
@@ -261,7 +273,7 @@ QWidget *GamePage::createActionButtons()
 {
     auto *card = new QFrame(this);
     card->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 14px; }").arg(UiTheme::kCardBg.name()));
+        "QFrame { background-color: %1; border-radius: 14px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kCardBg.name()));
 
     auto *layout = new QHBoxLayout(card);
     layout->setContentsMargins(12, 12, 12, 12);
@@ -272,7 +284,7 @@ QWidget *GamePage::createActionButtons()
         "QPushButton { background-color: %1; color: %2; border: none;"
         " border-radius: 10px; padding: 10px 0; font-size: 14px; font-weight: bold; }"
         "QPushButton:hover { background-color: %3; }")
-        .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name()).arg(UiTheme::kAccentSoft.name()));
+        .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name()).arg(QStringLiteral("#5AC85E")));
     connect(m_undoBtn, &QPushButton::clicked, this, &GamePage::onUndoClicked);
     layout->addWidget(m_undoBtn, 1);
 
@@ -369,7 +381,7 @@ QWidget *GamePage::createSettlementOverlay()
         "QPushButton { background-color: %1; color: %2; border: none;"
         " border-radius: 10px; padding: 10px 24px; font-size: 14px; font-weight: bold; }"
         "QPushButton:hover { background-color: %3; }")
-        .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name()).arg(UiTheme::kAccentSoft.name()));
+        .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name()).arg(QStringLiteral("#5AC85E")));
     connect(m_settlementNewGameBtn, &QPushButton::clicked, this, &GamePage::onNewGameClicked);
     row->addWidget(m_settlementNewGameBtn);
 
@@ -390,8 +402,9 @@ QWidget *GamePage::createSettlementOverlay()
 QWidget *GamePage::createAIThinkingPanel()
 {
     auto *panel = new QFrame(this);
+    m_aiThinkingPanel = panel; // 必须保存成员指针，否则 onAIThinkingChanged 无法控制显隐
     panel->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 14px; }").arg(UiTheme::kCardBg.name()));
+        "QFrame { background-color: %1; border-radius: 14px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kCardBg.name()));
     panel->hide();
 
     auto *layout = new QVBoxLayout(panel);
@@ -416,13 +429,23 @@ QWidget *GamePage::createAIThinkingPanel()
     m_aiThinkingModelLabel->setStyleSheet(QStringLiteral("color: %1;").arg(UiTheme::kMutedText.name()));
     layout->addWidget(m_aiThinkingModelLabel);
 
+    // 实时思考/回复片段（纯文本可滚动区域，固定高度避免被侧栏挤压）
+    m_aiThinkingDetail = new QTextEdit(panel);
+    m_aiThinkingDetail->setReadOnly(true);
+    m_aiThinkingDetail->setAcceptRichText(false);
+    m_aiThinkingDetail->setFixedHeight(96);
+    m_aiThinkingDetail->setStyleSheet(QStringLiteral(
+        "QTextEdit { background-color: %1; color: %2; border: none; font-size: 11px; }")
+        .arg(UiTheme::kCardBg.name()).arg(UiTheme::kTitleColor.name()));
+    layout->addWidget(m_aiThinkingDetail);
+
     // 取消按钮
     m_cancelAIButton = new QPushButton(tr("取消"), panel);
     m_cancelAIButton->setStyleSheet(QStringLiteral(
         "QPushButton { background-color: %1; color: %2; border: none;"
         " border-radius: 10px; padding: 8px 0; font-size: 13px; font-weight: bold; }"
         "QPushButton:hover { background-color: %3; }")
-        .arg(UiTheme::kDanger.name()).arg(UiTheme::kTitleColor.name()).arg(UiTheme::kAccentSoft.name()));
+        .arg(UiTheme::kDanger.name()).arg(UiTheme::kTitleColor.name()).arg(QStringLiteral("#F08A7A")));
     connect(m_cancelAIButton, &QPushButton::clicked, this, &GamePage::onCancelAIClicked);
     layout->addWidget(m_cancelAIButton);
 
@@ -446,7 +469,7 @@ QWidget *GamePage::createAIChatDialog(PieceColor color)
 {
     auto *dialog = new QFrame(this);
     dialog->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 14px; }").arg(UiTheme::kCardBg.name()));
+        "QFrame { background-color: %1; border-radius: 14px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kCardBg.name()));
     dialog->hide();
 
     auto *layout = new QVBoxLayout(dialog);
@@ -455,6 +478,7 @@ QWidget *GamePage::createAIChatDialog(PieceColor color)
 
     // 标题：当前 AI 模型名（动态更新）
     auto *titleLabel = new QLabel(dialog);
+    titleLabel->setTextFormat(Qt::PlainText);
     QFont titleFont = titleLabel->font();
     titleFont.setPointSize(11);
     titleFont.setBold(true);
@@ -464,6 +488,7 @@ QWidget *GamePage::createAIChatDialog(PieceColor color)
 
     // 消息内容
     auto *msgLabel = new QLabel(dialog);
+    msgLabel->setTextFormat(Qt::PlainText);
     QFont msgFont = msgLabel->font();
     msgFont.setPointSize(13);
     msgLabel->setFont(msgFont);
@@ -489,7 +514,7 @@ QWidget *GamePage::createAIVsAIControls()
 {
     auto *card = new QFrame(this);
     card->setStyleSheet(QStringLiteral(
-        "QFrame { background-color: %1; border-radius: 14px; }").arg(UiTheme::kCardBg.name()));
+        "QFrame { background-color: %1; border-radius: 14px; }" "QLabel { background: transparent; border: none; }").arg(UiTheme::kCardBg.name()));
     card->hide();
 
     auto *layout = new QHBoxLayout(card);
@@ -504,7 +529,7 @@ QWidget *GamePage::createAIVsAIControls()
             "QPushButton:hover { background-color: %3; }"
             "QPushButton:disabled { color: %4; background-color: %5; }")
             .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name())
-            .arg(UiTheme::kAccentSoft.name()).arg(UiTheme::kMutedText.name())
+            .arg(QStringLiteral("#5AC85E")).arg(UiTheme::kMutedText.name())
             .arg(UiTheme::kPanelBg.name()));
         return btn;
     };
@@ -538,8 +563,15 @@ void GamePage::startNewGame(GameMode mode, const QString &opponent,
     m_whiteName = whiteName;
     m_blackName = blackName;
 
+    // 在 AI 首步之前设置朝向，确保动画使用正确坐标
+    updateBoardOrientation();
     m_window->controller()->newGame();
     hideSettlement();
+    if (m_aiThinkingPanel)
+        m_aiThinkingPanel->hide();
+    m_aiThinkingDetailText.clear();
+    if (m_aiThinkingDetail)
+        m_aiThinkingDetail->clear();
     if (m_aiChatDialogWhite)
         m_aiChatDialogWhite->hide();
     if (m_aiChatDialogBlack)
@@ -559,13 +591,10 @@ void GamePage::startNewGame(GameMode mode, const QString &opponent,
 void GamePage::continueSavedGame()
 {
     // 读取 saves/current_game.json
-    const QString path = DataPaths::currentGameFile();
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
+    QJsonDocument doc;
+    if (!DataPaths::readJson(DataPaths::currentGameFile(), doc) || !doc.isObject())
         return;
-
-    const QJsonObject obj = QJsonDocument::fromJson(file.readAll()).object();
-    file.close();
+    const QJsonObject obj = doc.object();
 
     const QString fen = obj.value(QStringLiteral("fen")).toString();
     if (fen.isEmpty())
@@ -577,32 +606,90 @@ void GamePage::continueSavedGame()
     m_whiteName = obj.value(QStringLiteral("whiteName")).toString();
     m_blackName = obj.value(QStringLiteral("blackName")).toString();
 
-    // 恢复棋盘状态
+    // 恢复 AI 对局配置（通过 Provider ID 查找，避免把 API Key 重复写入存档）
     GameController *controller = m_window->controller();
-    if (!controller->loadFen(fen))
+    const bool whiteIsAI = obj.value(QStringLiteral("whiteIsAI")).toBool(false);
+    const bool blackIsAI = obj.value(QStringLiteral("blackIsAI")).toBool(false);
+    AIProvider whiteProvider;
+    AIProvider blackProvider;
+    if (whiteIsAI) {
+        const AIProvider *p = m_window->aiProviders()->providerById(
+            obj.value(QStringLiteral("whiteProviderId")).toString());
+        if (p)
+            whiteProvider = *p;
+    }
+    if (blackIsAI) {
+        const AIProvider *p = m_window->aiProviders()->providerById(
+            obj.value(QStringLiteral("blackProviderId")).toString());
+        if (p)
+            blackProvider = *p;
+    }
+    controller->setAIGame(whiteIsAI, blackIsAI, whiteProvider, blackProvider);
+    updateBoardOrientation();
+
+    // 优先使用完整走法列表恢复棋谱与重复局面；旧存档回退到 FEN
+    const QJsonArray movesArr = obj.value(QStringLiteral("moves")).toArray();
+    bool restored = false;
+    if (!movesArr.isEmpty()) {
+        QStringList uciMoves;
+        for (const QJsonValue &v : movesArr) {
+            if (!v.isString())
+                return;
+            uciMoves.append(v.toString());
+        }
+        restored = controller->loadGame(obj.value(QStringLiteral("startFen")).toString(), uciMoves);
+    } else {
+        restored = controller->loadFen(fen);
+    }
+    if (!restored)
         return;
 
+    // 成功恢复后清除存档，避免首页常驻无法继续的卡片
+    clearSavedGame();
     hideSettlement();
+    if (m_aiThinkingPanel)
+        m_aiThinkingPanel->hide();
+    m_aiThinkingDetailText.clear();
+    if (m_aiThinkingDetail)
+        m_aiThinkingDetail->clear();
+    if (m_promotionOverlay)
+        m_promotionOverlay->hide();
     if (m_aiChatDialogWhite)
         m_aiChatDialogWhite->hide();
     if (m_aiChatDialogBlack)
         m_aiChatDialogBlack->hide();
+    if (m_aiVsAiControls)
+        m_aiVsAiControls->setVisible(m_mode == GameMode::AIVsAI);
+    onAIVsAIStateChanged(false, false);
     updateInfoPanel();
     updateMovePanel();
 }
 
 void GamePage::goHome()
 {
-    // 若对局进行中，先保存当前进度（Continue Game）
-    if (m_window->controller()->result() == GameController::Result::Ongoing)
+    // 仅当对局进行中且已有走法时保存进度，避免空棋盘生成存档
+    GameController *controller = m_window->controller();
+    if (controller->result() == GameController::Result::Ongoing
+        && !controller->history().isEmpty())
         saveCurrentGame();
     m_window->showHome();
 }
 
 void GamePage::onShown()
 {
+    updateBoardOrientation();
     updateInfoPanel();
     updateMovePanel();
+}
+
+void GamePage::updateBoardOrientation()
+{
+    if (!m_board || !m_window->controller())
+        return;
+    // 人机对战中 AI 执白（玩家执黑）时翻转棋盘，让黑棋显示在下方
+    const GameController *controller = m_window->controller();
+    const bool humanPlaysBlack = (m_mode == GameMode::HumanVsAI && controller->isWhiteAI());
+    m_board->setFlipped(humanPlaysBlack);
 }
 
 bool GamePage::eventFilter(QObject *watched, QEvent *event)
@@ -669,9 +756,11 @@ void GamePage::retranslateUi()
     if (m_settlementViewBtn)
         m_settlementViewBtn->setText(tr("查看棋谱"));
 
-    // AI 思考面板
-    if (m_aiThinkingLabel)
-        m_aiThinkingLabel->setText(tr("AI 思考中…"));
+    // AI 思考面板（落子后保留内容时标题显示“AI 思考过程”）
+    if (m_aiThinkingLabel) {
+        const bool stillThinking = m_cancelAIButton && m_cancelAIButton->isVisible();
+        m_aiThinkingLabel->setText(stillThinking ? tr("AI 思考中…") : tr("AI 思考过程"));
+    }
     if (m_cancelAIButton)
         m_cancelAIButton->setText(tr("取消"));
 
@@ -692,6 +781,14 @@ void GamePage::retranslateUi()
         m_aiVsAiResumeBtn->setText(tr("继续"));
     if (m_aiVsAiStopBtn)
         m_aiVsAiStopBtn->setText(tr("停止"));
+
+    // 结算覆盖层显示时同步刷新文案
+    if (m_settlementOverlay && m_settlementOverlay->isVisible()
+        && m_lastSettlementResult != GameController::Result::Ongoing) {
+        updateSettlementText(m_lastSettlementResult, m_lastSettlementReason);
+    }
+    if (m_aiErrorOverlay && m_aiErrorOverlay->isVisible() && m_aiErrorLabel)
+        m_aiErrorLabel->setText(m_lastAIError.isEmpty() ? tr("未知错误") : m_lastAIError);
 
     // 动态值（回合/状态/最近一步）重新刷新
     updateInfoPanel();
@@ -757,6 +854,8 @@ void GamePage::onGameOver(GameController::Result result, const QString &reason)
 
 void GamePage::onUndoClicked()
 {
+    if (m_promotionOverlay)
+        m_promotionOverlay->hide();
     m_window->controller()->undo();
 }
 
@@ -824,12 +923,45 @@ void GamePage::onAIThinkingChanged(bool thinking, const QString &name, const QSt
 
         m_aiThinkingDotCount = 0;
         m_aiThinkingLabel->setText(tr("AI 思考中"));
+        if (m_cancelAIButton)
+            m_cancelAIButton->show();
+        m_aiThinkingDetailText = tr("等待 AI 输出…");
+        if (m_aiThinkingDetail)
+            m_aiThinkingDetail->setPlainText(m_aiThinkingDetailText);
         m_aiThinkingPanel->show();
         m_aiThinkingAnimTimer->start();
     } else {
+        // 落子后保留最后一次思考内容，方便查看；仅停止动画并隐藏取消按钮
         m_aiThinkingAnimTimer->stop();
-        m_aiThinkingPanel->hide();
+        if (m_cancelAIButton)
+            m_cancelAIButton->hide();
+        if (m_aiThinkingLabel)
+            m_aiThinkingLabel->setText(tr("AI 思考过程"));
     }
+}
+
+void GamePage::onAIThinkingProgress(const QString &text)
+{
+    if (!m_aiThinkingDetail)
+        return;
+    if (text.isEmpty()) {
+        m_aiThinkingDetailText.clear();
+        m_aiThinkingDetail->clear();
+        return;
+    }
+    // 首条真实进度替换占位提示，避免拼出“等待 AI 输出…正在请求…”
+    if (m_aiThinkingDetailText == tr("等待 AI 输出…"))
+        m_aiThinkingDetailText.clear();
+    m_aiThinkingDetailText += text;
+    // 只保留尾部 600 字符，避免长思考链撑大面板
+    constexpr int kMaxThinkingChars = 600;
+    if (m_aiThinkingDetailText.size() > kMaxThinkingChars) {
+        m_aiThinkingDetailText.remove(0, m_aiThinkingDetailText.size() - kMaxThinkingChars);
+        m_aiThinkingDetail->setPlainText(QStringLiteral("…") + m_aiThinkingDetailText);
+    } else {
+        m_aiThinkingDetail->setPlainText(m_aiThinkingDetailText);
+    }
+    m_aiThinkingDetail->moveCursor(QTextCursor::End);
 }
 
 void GamePage::onAIMessageReady(const QString &message, PieceColor color)
@@ -843,34 +975,20 @@ void GamePage::onAIMessageReady(const QString &message, PieceColor color)
     // 设置消息内容
     msgLabel->setText(message);
 
-    // 淡入显示
+    // 线性滑入并在 4 秒后隐藏；不使用 QGraphicsOpacityEffect，
+    // 避免 Wayland/xcb 下的黑块以及连续消息时多个淡入淡出动画互相竞争。
     dialog->show();
     dialog->raise();
-    auto *effect = new QGraphicsOpacityEffect(dialog);
-    dialog->setGraphicsEffect(effect);
-    auto *fadeIn = new QPropertyAnimation(effect, "opacity", this);
-    fadeIn->setDuration(250);
-    fadeIn->setStartValue(0.0);
-    fadeIn->setEndValue(1.0);
-    fadeIn->setEasingCurve(QEasingCurve::OutCubic);
-    fadeIn->start(QAbstractAnimation::DeleteWhenStopped);
-
-    // 停留片刻后淡出
-    QTimer::singleShot(4000, this, [this, dialog]() {
-        if (!dialog || !dialog->isVisible())
-            return;
-        auto *effect = new QGraphicsOpacityEffect(dialog);
-        dialog->setGraphicsEffect(effect);
-        auto *fadeOut = new QPropertyAnimation(effect, "opacity", this);
-        fadeOut->setDuration(400);
-        fadeOut->setStartValue(1.0);
-        fadeOut->setEndValue(0.0);
-        fadeOut->setEasingCurve(QEasingCurve::InCubic);
-        connect(fadeOut, &QPropertyAnimation::finished, this, [dialog]() {
-            if (dialog)
-                dialog->hide();
-        });
-        fadeOut->start(QAbstractAnimation::DeleteWhenStopped);
+    const QPoint endPos = dialog->pos();
+    auto *slide = new QPropertyAnimation(dialog, "pos", this);
+    slide->setDuration(100);
+    slide->setEasingCurve(QEasingCurve::Linear);
+    slide->setStartValue(endPos + QPoint(0, color == PieceColor::White ? -8 : 8));
+    slide->setEndValue(endPos);
+    slide->start(QAbstractAnimation::DeleteWhenStopped);
+    QTimer::singleShot(4000, this, [dialog]() {
+        if (dialog && dialog->isVisible())
+            dialog->hide();
     });
 }
 
@@ -909,6 +1027,7 @@ void GamePage::onAIRequestFailed(const QString &error)
         layout->addWidget(m_aiErrorTitle);
 
         m_aiErrorLabel = new QLabel(m_aiErrorOverlay);
+        m_aiErrorLabel->setTextFormat(Qt::PlainText);
         m_aiErrorLabel->setWordWrap(true);
         m_aiErrorLabel->setAlignment(Qt::AlignCenter);
         m_aiErrorLabel->setStyleSheet(QStringLiteral("color: %1;").arg(UiTheme::kMutedText.name()));
@@ -922,7 +1041,7 @@ void GamePage::onAIRequestFailed(const QString &error)
             "QPushButton { background-color: %1; color: %2; border: none;"
             " border-radius: 10px; padding: 10px 24px; font-size: 14px; font-weight: bold; }"
             "QPushButton:hover { background-color: %3; }")
-            .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name()).arg(UiTheme::kAccentSoft.name()));
+            .arg(UiTheme::kAccent.name()).arg(UiTheme::kTitleColor.name()).arg(QStringLiteral("#5AC85E")));
         connect(m_aiErrorRetryBtn, &QPushButton::clicked, this, &GamePage::onRetryAIClicked);
         row->addWidget(m_aiErrorRetryBtn);
 
@@ -1044,6 +1163,19 @@ void GamePage::updateInfoPanel()
     if (m_statusValue) {
         m_statusValue->setText(controller->statusText());
     }
+
+    // 最近一步从历史同步（悔棋/新局/载入存档后自动清空或更新）
+    if (m_lastMoveValue) {
+        const MoveHistory &history = controller->history();
+        if (history.isEmpty()) {
+            m_lastMoveValue->setText(QString());
+        } else {
+            const Move &last = history.at(history.count() - 1).move;
+            m_lastMoveValue->setText(QStringLiteral("%1 → %2")
+                                         .arg(squareName(last.fromRow, last.fromCol))
+                                         .arg(squareName(last.toRow, last.toCol)));
+        }
+    }
 }
 
 void GamePage::updateMovePanel()
@@ -1070,13 +1202,8 @@ void GamePage::updateMovePanel()
 
 // ---- 结算覆盖层 ----
 
-void GamePage::showSettlement(GameController::Result result, const QString &reason)
+void GamePage::updateSettlementText(GameController::Result result, const QString &reason)
 {
-    if (!m_settlementOverlay) {
-        m_settlementOverlay = createSettlementOverlay();
-        m_settlementOverlay->setParent(this);
-    }
-
     QString title;
     QString subtitle;
     switch (result) {
@@ -1096,8 +1223,23 @@ void GamePage::showSettlement(GameController::Result result, const QString &reas
         return;
     }
 
-    m_settlementTitle->setText(title);
-    m_settlementSubtitle->setText(subtitle);
+    if (m_settlementTitle)
+        m_settlementTitle->setText(title);
+    if (m_settlementSubtitle)
+        m_settlementSubtitle->setText(subtitle);
+}
+
+void GamePage::showSettlement(GameController::Result result, const QString &reason)
+{
+    if (result == GameController::Result::Ongoing)
+        return;
+    if (!m_settlementOverlay) {
+        m_settlementOverlay = createSettlementOverlay();
+        m_settlementOverlay->setParent(this);
+    }
+    m_lastSettlementResult = result;
+    m_lastSettlementReason = reason;
+    updateSettlementText(result, reason);
 
     // 覆盖在棋盘区域中央
     const QRect boardGeo = m_board->geometry();
@@ -1105,16 +1247,14 @@ void GamePage::showSettlement(GameController::Result result, const QString &reas
     m_settlementOverlay->setGeometry(QRect(boardTopLeft, boardGeo.size()));
     m_settlementOverlay->raise();
     m_settlementOverlay->show();
-
-    // 淡入动画
-    auto *effect = new QGraphicsOpacityEffect(m_settlementOverlay);
-    m_settlementOverlay->setGraphicsEffect(effect);
-    auto *anim = new QPropertyAnimation(effect, "opacity", this);
-    anim->setDuration(300);
-    anim->setStartValue(0.0);
-    anim->setEndValue(1.0);
-    anim->setEasingCurve(QEasingCurve::OutCubic);
-    anim->start(QAbstractAnimation::DeleteWhenStopped);
+    // 线性上滑出现，不使用透明度特效
+    const QPoint endPos = m_settlementOverlay->pos();
+    auto *slide = new QPropertyAnimation(m_settlementOverlay, "pos", this);
+    slide->setDuration(120);
+    slide->setEasingCurve(QEasingCurve::Linear);
+    slide->setStartValue(endPos + QPoint(0, 10));
+    slide->setEndValue(endPos);
+    slide->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void GamePage::hideSettlement()
@@ -1131,7 +1271,7 @@ void GamePage::saveGame(GameController::Result result, const QString &reason)
 
     // 构建对局记录
     GameRecord record;
-    record.id = QString::number(QDateTime::currentMSecsSinceEpoch());
+    record.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     record.date = QDateTime::currentDateTime();
     record.mode = m_mode;
     record.opponent = m_opponent;
@@ -1148,7 +1288,15 @@ void GamePage::saveGame(GameController::Result result, const QString &reason)
 
     // 结果文本与玩家视角结果
     const QString playerName = m_window->profile()->playerName();
-    const bool playerIsWhite = (m_whiteName == playerName);
+    bool playerIsWhite;
+    if (m_mode == GameMode::HumanVsAI) {
+        // 人机对局中人类执子方明确由 AI 配置决定，不受改名/AI 名称影响
+        playerIsWhite = !controller->isWhiteAI();
+    } else if (m_blackName == playerName && m_whiteName != playerName) {
+        playerIsWhite = false;
+    } else {
+        playerIsWhite = true;
+    }
     switch (result) {
     case GameController::Result::WhiteWin:
         record.resultText = QStringLiteral("1-0");
@@ -1183,7 +1331,7 @@ void GamePage::saveGame(GameController::Result result, const QString &reason)
     }
     record.pgn = pgn.trimmed();
 
-    // 应用 Rating 变化（仅对含玩家的对局）
+    // 计算 Rating 变化，随记录一起落盘；仅在写入成功后应用到玩家资料
     if (m_mode == GameMode::HumanVsHuman || m_mode == GameMode::HumanVsAI) {
         double resultScore = 0.5;
         if (record.outcome == GameOutcome::Win)
@@ -1193,13 +1341,15 @@ void GamePage::saveGame(GameController::Result result, const QString &reason)
 
         const int playerRating = m_window->profile()->rating();
         const int opponentRating = 1000; // 本地对局对手 Rating 暂用默认值
-        const int delta = RatingSystem::ratingDelta(playerRating, opponentRating, resultScore);
-        record.ratingChange = delta;
-        m_window->profile()->applyRatingChange(delta);
+        record.ratingChange = RatingSystem::ratingDelta(playerRating, opponentRating, resultScore);
     }
 
-    // 写入历史
-    m_window->history()->addRecord(record);
+    if (!m_window->history()->addRecord(record)) {
+        clearSavedGame();
+        return;
+    }
+    if (record.ratingChange != 0)
+        m_window->profile()->applyRatingChange(record.ratingChange);
 
     // 清除未完成对局存档
     clearSavedGame();
@@ -1215,14 +1365,41 @@ void GamePage::saveCurrentGame()
     obj[QStringLiteral("whiteName")] = m_whiteName;
     obj[QStringLiteral("blackName")] = m_blackName;
     obj[QStringLiteral("fen")] = controller->state().toFen();
+    obj[QStringLiteral("whiteIsAI")] = controller->isWhiteAI();
+    obj[QStringLiteral("blackIsAI")] = controller->isBlackAI();
+    if (controller->isWhiteAI())
+        obj[QStringLiteral("whiteProviderId")] = controller->whiteAIProviderId();
+    if (controller->isBlackAI())
+        obj[QStringLiteral("blackProviderId")] = controller->blackAIProviderId();
 
-    const QString path = DataPaths::currentGameFile();
-    QDir().mkpath(QFileInfo(path).absolutePath());
-    QFile file(path);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
-        file.close();
+    // 起始 FEN 与 UCI 走法列表，用于恢复完整棋谱与重复局面计数
+    const MoveHistory &history = controller->history();
+    if (!history.isEmpty())
+        obj[QStringLiteral("startFen")] = history.at(0).stateBefore.toFen();
+    auto promotionChar = [](PieceType type) -> QChar {
+        switch (type) {
+        case PieceType::Queen:  return 'q';
+        case PieceType::Rook:   return 'r';
+        case PieceType::Bishop: return 'b';
+        case PieceType::Knight: return 'n';
+        default:                return QChar();
+        }
+    };
+    QJsonArray movesArr;
+    for (int i = 0; i < history.count(); ++i) {
+        const Move &m = history.at(i).move;
+        QString uci = QStringLiteral("%1%2%3%4")
+                          .arg(QChar('a' + m.fromCol))
+                          .arg(8 - m.fromRow)
+                          .arg(QChar('a' + m.toCol))
+                          .arg(8 - m.toRow);
+        if (m.isPromotion)
+            uci += promotionChar(m.promotion);
+        movesArr.append(uci);
     }
+    obj[QStringLiteral("moves")] = movesArr;
+
+    DataPaths::writeJsonAtomic(DataPaths::currentGameFile(), QJsonDocument(obj));
 }
 
 void GamePage::clearSavedGame()

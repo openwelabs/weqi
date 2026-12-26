@@ -40,7 +40,7 @@ weqi/
 │   ├── parser.py
 │   └── providers/
 │       └── openai_compatible.py
-├── dist/                # 配布用ディレクトリ（コンパイル済みバイナリ + パッケージングスクリプト）
+├── dist/                # パッケージングスクリプトとデスクトップ用資産
 ├── resources/           # Qt リソースファイル
 ├── scripts/             # 補助スクリプト
 ├── src/
@@ -49,8 +49,9 @@ weqi/
 │   ├── GameController.h/.cpp
 │   ├── ChessBoard.h/.cpp
 │   ├── ChessPiece.h/.cpp
-│   ├── ai/              # AI マネージャー
-│   ├── data/            # 設定、言語、プロフィール、戦績、履歴マネージャー
+│   ├── ai/              # AI マネージャ（QProcess <-> Python アダプタ）
+│   ├── net/             # DSH ローカル制御ブリッジ（ループバック HTTP/SSE）
+│   ├── data/            # 設定・言語・プロフィール・戦績・履歴・プロバイダ
 │   └── pages/           # ホーム、新規対局、対局、人機、AI 対局、履歴、設定、バージョン情報
 ├── tests/               # C++ テスト
 ├── tools/               # 開発ツール
@@ -99,75 +100,78 @@ lrelease translations/weqi_<lang>.ts
 
 ## パッケージング
 
-`dist/` ディレクトリには、コンパイル済みバイナリと Python AI アダプターが含まれており、インストーラーにパッケージングできます。
+`dist/` のスクリプトはソースから Weqi をビルドし、ルートの `ai_adapter/` を同期してインストーラを生成します。既存バイナリを使う場合は `WEQI_BINARY` を指定してください。
 
 ```
 dist/
-├── Weqi                  # コンパイル済み C++ バイナリ（Qt6 Widgets、7 言語内蔵）
-├── ai_adapter/           # Python AI アダプター
-├── package-deb.sh        # .deb をビルド（Linux）
-├── package-rpm.sh        # .rpm をビルド（Linux、Fedora/RHEL/openSUSE）
-├── weqi.spec             # RPM spec ファイル
-├── package-exe.sh        # .exe をビルド（Windows、Windows 上で実行）
-├── package-appimage.sh   # .AppImage をビルド（Linux、任意のディストリビューション）
+├── package-deb.sh        # .deb（Linux）
+├── package-rpm.sh        # .rpm（Linux, Fedora/RHEL/openSUSE）
+├── weqi.spec             # RPM spec
+├── package-exe.sh        # .exe 配布ディレクトリ（Windows 上で実行）
+├── package-appimage.sh   # .AppImage（Linux, ディストリ非依存）
 ├── weqi.desktop          # AppImage デスクトップエントリ
 ├── weqi.png              # AppImage アイコン（512×512）
 └── README.md
 ```
 
-- **.deb**：`cd dist && ./package-deb.sh` → `weqi_0.1.0_amd64.deb`
-- **.rpm**：`cd dist && ./package-rpm.sh` → `weqi-0.1.0-1.fc44.x86_64.rpm`
-- **.exe**：Windows 上で `./package-exe.sh` を実行 → `weqi-win/` ディレクトリ（`windeployqt` を使用）
-- **.AppImage**：`cd dist && ./package-appimage.sh` → `Weqi-0.1.0-x86_64.AppImage`（単一ファイル、インストール不要）
+- **.deb**：`cd dist && ./package-deb.sh` → `weqi_2.0.0_amd64.deb`
+- **.rpm**：`cd dist && ./package-rpm.sh` → `weqi-2.0.0-1.fc44.x86_64.rpm`
+- **.exe**：Windows で `./package-exe.sh` → `weqi-win/`（`windeployqt` 使用）
+- **.AppImage**：`cd dist && ./package-appimage.sh` → `Weqi-2.0.0-x86_64.AppImage`（単一ファイル）
+- **.tar.gz / Windows zip**：GitHub Actions で同時生成
 
-バイナリは実行ファイルからの相対パスで `ai_adapter/main.py` を探します。パッケージでインストールした場合は `/usr/share/weqi/ai_adapter/main.py` から読み込みます。
+バイナリは実行ファイル相対で `ai_adapter/main.py` を探し、パッケージ導入時は `/usr/share/weqi/ai_adapter/main.py` から読み込みます。
+
+**GitHub Actions**（`.github/workflows/release.yml`）は手動実行または `v*` タグ_push で全成果物を生成します：Linux `.deb`、`.rpm`、`.AppImage`、`-linux-x86_64.tar.gz`、Windows `-win64.zip`。タグ_push 時は 5 つすべて GitHub Release に添付されます。
 
 ## 使い方
 
-- **駒を選択**：任意の駒を左クリックしてハイライトします。
-- **駒を移動**：選択後、目的のマスをクリックします。ローカルエンジンが合法手を検証します。
-- **待った**：「待った」ボタンで一手戻します。
-- **新しい対局**：対局ページまたはホーム画面から新しい対局を開始します。
-- **AI 対局**：2 つの AI プロバイダーを選択し、「開始 / 一時停止 / 再開 / 停止」で自動対局を制御します。
-- **言語の切り替え**：「設定 → 言語」を開き、7 つの対応言語のいずれかを選択します（または「システムに従う」）。
+- **駒を選ぶ**：駒を左クリックすると合法手が表示されます。
+- **駒を動かす**：対象マスをクリックするとローカル引擎が合法性を検証します。
+- **棋譜を戻す**：「着手を戻す」ボタンで 1 手取り消します。
+- **新規対局**：ホームまたは対局ページから開始します。
+- **AI 対戦**：2 つの AI プロバイダを選び、開始 / 一時停止 / 再開 / 停止で自動対戦を制御します。
+- **言語切替**：「設定 → 言語」から 7 言語（または「システムに従う」）を選択します。
+- **DSH 連携**：「設定 → AI Providers」でローカル制御ブリッジを有効化するか `weqi --bridge` で起動すると、DeepSeek Harness（DSH）プラグインが Weqi を操作できます。逆に Weqi の人間対 AI で「DeepSeek Harness（DSH）」を選べば、ユーザーから DSH に対局を招待できます。
 
 ## AI モデルの追加
 
-AI と対局するには、まず「設定 → AI Providers」で AI プロバイダーを追加します。各プロバイダーには 5 つの項目があります：
+「設定 → AI Providers」の「モデルプロバイダーを選択」ドロップダウンから服务商を選びます（24 種のプリセット、独自アルファベットバッジ付き：`deepseek`、`qwen`、`openai`、`glm`、`kimi`、`siliconflow`、`gemini`、`grok`、`openrouter`、`groq`、`mistral`、`together`、`fireworks`、豆包、千帆、混元、MiniMax、StepFun、讯飞星火、SenseNova、ローカル Ollama / LM Studio / vLLM、**DeepSeek Harness（DSH）**、**カスタム**）。
 
-| 項目 | 入力内容 |
-| --- | --- |
-| **名称** | 自分で決める表示名。例：`DeepSeek`、`Qwen`、`豆包`。 |
-| **提供商類型（プロバイダー種別）** | 下記のモデルはすべて OpenAI 互換 API を使用するため、`OpenAI Compatible` と入力します。 |
-| **Base URL** | プロバイダーの API エンドポイント（下表参照）。 |
-| **API Key** | プロバイダーのコンソールで発行した秘密キー。ローカルのユーザーデータディレクトリにのみ保存され、プロジェクトには書き込まれません。 |
-| **模型（モデル）** | 正確なモデル名（下表参照）。 |
+プリセットは正式名称・タイプ・Base URL・推奨モデルが自動入力されるため、**API Key** を入力してモデルを選ぶだけです。**カスタム** を選ぶと名称/タイプ/Base URL を手入力でき、「モデル取得」で `{baseUrl}/models` から全モデル（ページング対応）を取得してドロップダウンに表示します。
 
-### 主要モデルの推奨設定
+各 Provider ごとに「速度を設定（gpt モデルのみ）」をチェックして **最速 / 標準 / 深度** を選べます（グローバルではなくその Provider に保存）。最速モードは単一リクエスト、`max_tokens` 制限（推論モデルは `reasoning_effort=low`）、言語再試行のスキップ、履歴切り詰めで後半のタイムアウトを抑えます。
 
-下記のプロバイダーはすべて OpenAI 互換エンドポイントを提供しているため、「プロバイダー種別」はすべて `OpenAI Compatible` と入力します。
+| プロバイダー | Base URL | モデル（例） |
+| --- | --- | --- |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat`、`deepseek-reasoner` |
+| **Qwen（通義千問）** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus`、`qwen-turbo` |
+| **豆包（Doubao）** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini`、`gpt-4o` |
+| **Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` |
+| **DeepSeek Harness（DSH）** | `http://127.0.0.1:31812/v1` | DSH プラグインの `/v1/models` から取得 |
 
-| プロバイダー | Base URL | モデル（例） | API Key の発行場所 |
-| --- | --- | --- | --- |
-| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` | platform.deepseek.com |
-| **Qwen（通義千問）** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | bailian.console.aliyun.com |
-| **豆包（Doubao）** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` | console.volcengine.com/ark |
-| **ChatGPT（OpenAI）** | `https://api.openai.com/v1` | `gpt-4o` | platform.openai.com |
-| **元宝（Tencent Hunyuan）** | `https://api.hunyuan.cloud.tencent.com/v1` | `hunyuan-turbo` | console.cloud.tencent.com/hunyuan |
-| **Gemini（Google）** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` | aistudio.google.com |
-| **MiniMax** | `https://api.minimax.chat/v1` | `MiniMax-Text-01` | platform.minimaxi.com |
-| **Kimi（Moonshot）** | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` | platform.moonshot.cn |
-| **Mimo（Xiaomi）** | `https://api.mimo.ai/v1` | `mimo-1` | platform.mimo.ai |
-| **Claude（Anthropic）** | `https://api.anthropic.com/v1` | `claude-sonnet-4-20250514` | console.anthropic.com |
-| **Grok（xAI）** | `https://api.x.ai/v1` | `grok-2-latest` | console.x.ai |
+> **注**：モデル名とエンドポイントは頻繁に変わります。中継サービスの場合は「カスタム → モデル取得」で最新一覧を取得してください。API Key はユーザーデータディレクトリにのみ保存され、プロジェクトには書き込まれません。
 
-> **注意**：モデル名やエンドポイントは頻繁に変更されます。最新のモデル ID と Base URL は各プロバイダーの公式ドキュメントを確認してください。「名称」は自分で付けるラベルに過ぎず、実際に呼び出す API には影響しません。
+## DSH 連携（DeepSeek Harness）
+
+Weqi と DSH プラグインはループバック経由で双方向に接続します：
+
+- **Weqi 制御ブリッジ**（`127.0.0.1:31811`、`--bridge [--bridge-port=N]` または設定ページのスイッチ）：起動時にユーザーデータディレクトリへ `bridge.json`（`port`、`token`、`pid`、`executable`、`protocol`、権限 0600）を書き出し、終了時に削除します。全リクエストに `Authorization: Bearer <token>` が必要で、`POST /api/v1/move` は必ず Weqi の合法手検証を通ります。
+  - `GET /api/v1/status`：FEN、手番、合法手、最終手、履歴、結果、AI 状態、`bridgeOwner`
+  - `GET /api/v1/events`：SSE 長接続。`status`、`move`（`actor: human|ai|bridge`）、`game_over`、`undo`、`reset` を配信
+  - `POST /api/v1/move` `{"uci":"e2e4"}` · `POST /api/v1/new-game` `{"aiEnabled":false,"aiSide":"white|black","providerId":"..."}` · `POST /api/v1/undo` · `POST /api/v1/chat` `{"message":"..."}`
+  - DSH プラグインは Weqi を起動し、ユーザーと対局させたり、Weqi に設定済みの別の AI と対戦させたりできます。
+- **DSH プロバイダー**（`http://127.0.0.1:31812/v1`）：DSH プラグインが `GET /v1/models` と `POST /v1/chat/completions`（OpenAI 互換、`system` ロール、SSE/JSON 対応、DSH Host の `llm` サービス経由）を提供します。Weqi で「DeepSeek Harness（DSH）」を選ぶとユーザーから DSH を招待できます。
+
+双方向は排他です：DSH 開始の対局は `bridgeOwner=true` となり Weqi 内蔵 AI は `aiSide` 側のみを担当、ユーザーが Weqi で DSH を AI として選んだ場合は制御ブリッジは接管しません。
 
 ## データ保存
 
-- **設定とプロフィール**：システムのユーザーデータディレクトリに保存（Linux では `~/.local/share/Weqi/` など）。
-- **AI プロバイダー設定**：ユーザーデータディレクトリに別途保存され、プロジェクトには書き込まれません。
-- **対局履歴とセーブデータ**：ユーザーデータディレクトリに保存。
+- **設定とプロフィール**：システムユーザーデータディレクトリ（Linux では組織名・アプリ名ともに `Weqi` のため `~/.local/share/Weqi/Weqi/`）。
+- **AI プロバイダー設定**：`config/ai_providers.json`（各 Provider の `gptSpeed` を含む）、プロジェクトには保存されません。
+- **DSH 制御ブリッジの資格情報**：`bridge.json`（0600）、ブリッジ有効中のみ存在。
+- **対局履歴とセーブ**：ユーザーデータディレクトリ。
 
 ## ライセンス
 

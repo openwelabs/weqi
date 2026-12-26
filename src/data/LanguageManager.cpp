@@ -121,8 +121,10 @@ void LanguageManager::apply()
     if (!m_translator->isEmpty())
         QCoreApplication::removeTranslator(m_translator);
 
-    // 加载 .qm 翻译文件（从可执行文件目录或资源）
-    const QString qmName = QStringLiteral("weqi_%1.qm").arg(resolved);
+    // 加载 .qm 翻译文件（qt_add_translations 按 .ts 基名生成资源，地区分隔符为下划线）
+    QString qmKey = resolved;
+    qmKey.replace(QChar('-'), QChar('_'));
+    const QString qmName = QStringLiteral("weqi_%1.qm").arg(qmKey);
     bool loaded = false;
 
     // 1) 尝试从可执行文件目录加载（开发/部署时 .qm 与可执行文件同目录）
@@ -147,9 +149,8 @@ void LanguageManager::apply()
 
 void LanguageManager::setLanguage(const QString &lang)
 {
-    if (lang == m_settings->language())
-        return;
-
-    m_settings->setLanguage(lang);
+    if (lang != m_settings->language())
+        m_settings->setLanguage(lang);
+    // 即使设置值未变化也重新 apply，保证启动后翻译器已安装
     apply();
 }

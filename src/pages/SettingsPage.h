@@ -6,6 +6,7 @@ class QLineEdit;
 class QListWidget;
 class QLabel;
 class QComboBox;
+class QCheckBox;
 class QStackedWidget;
 class QPushButton;
 
@@ -24,6 +25,14 @@ private:
     void setupUi();
     void refreshProviders();
     void populateLanguageCombo();
+    void applyPreset(const QString &key);
+    void setCustomFieldsEnabled(bool enabled);
+    void populatePresetCombo();
+    void populateGptSpeedCombo(const QString &speed);
+    void updateBridgeStatus();
+    void onFetchModelsClicked();
+    void onModelsFetched(const QStringList &models);
+    void onModelsFetchFailed(const QString &error);
 
     // 顶部标题栏
     QPushButton *m_backBtn = nullptr;
@@ -46,12 +55,26 @@ private:
     QLabel *m_aiHint = nullptr;
     QListWidget *m_providerList = nullptr;
     QLabel *m_providerCountLabel = nullptr;
+    QCheckBox *m_bridgeCheck = nullptr;
+    QLabel *m_bridgeStatusLabel = nullptr;
+    QPushButton *m_testDshBtn = nullptr;
+    bool m_testingDsh = false;
+    QCheckBox *m_gptSpeedCheck = nullptr;
+    QComboBox *m_gptSpeedCombo = nullptr;
     QLabel *m_formLabel = nullptr;
+    QLabel *m_presetLabel = nullptr;
+    QComboBox *m_presetCombo = nullptr;
+    QWidget *m_customFields = nullptr; // 仅在「自定义」时展开的名称/类型/Base URL 字段
+    QLabel *m_formNameLabel = nullptr;
+    QLabel *m_formTypeLabel = nullptr;
+    QLabel *m_formModelLabel = nullptr;
     QLineEdit *m_providerName = nullptr;
     QLineEdit *m_providerType = nullptr;
     QLineEdit *m_providerBaseUrl = nullptr;
     QLineEdit *m_providerApiKey = nullptr;
-    QLineEdit *m_providerModel = nullptr;
+    QComboBox *m_providerModel = nullptr;
+    QPushButton *m_fetchModelsBtn = nullptr; // 自定义模式下从 /models 拉取模型
+    bool m_fetchingModels = false;
     QPushButton *m_addBtn = nullptr;
     QPushButton *m_updateBtn = nullptr;
     QPushButton *m_deleteBtn = nullptr;

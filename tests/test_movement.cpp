@@ -41,6 +41,17 @@ private slots:
     // 功能
     void fullGameFlow();
     void resolveSanMove();
+
+    // 回归测试：规则修正与完整走法对象
+    void pawnAttackDirectionFixesCheckDetection();
+    void castlingRightsOnlyClearedForMovedRook();
+    void loadGameRestoresFullMoveObjects();
+    void enPassantFenOnlyWhenCapturePossible();
+    void insufficientMaterialBishopColors();
+    void loadFenReevaluatesResult();
+    void sanDisambiguationAndCheckSuffix();
+    void humanCannotMoveAIPieces();
+    void piecePathsAreValid();
 };
 
 // 白兵从起始位置（row 6）可前进两格到 row 4
@@ -228,17 +239,14 @@ void TestMovement::castlingBlockedByCheck()
     }
 }
 
-// 吃过路兵
+// 吃过路兵：白兵 e5 吃黑兵 d5（刚从 d7 双步到 d5，ep 目标格 d6）
 void TestMovement::enPassant()
 {
     GameController c;
-    // 白 e2 -> e4
-    QVERIFY(c.tryMove(6, 4, 4, 4));
-    // 黑 d7 -> d5（双步，触发吃过路兵，目标格 d6）
-    QVERIFY(c.tryMove(1, 3, 3, 3));
+    QVERIFY(c.loadFen(QStringLiteral(
+        "rnbqkbnr/1ppppppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3")));
 
-    // 白兵 e4 现在可吃过路兵吃 d6（row 2, col 3）
-    const QVector<Move> moves = c.legalMoves(4, 4);
+    const QVector<Move> moves = c.legalMoves(3, 4); // 白兵 e5
     bool canEnPassant = false;
     for (const Move &m : moves) {
         if (m.isEnPassant && m.toRow == 2 && m.toCol == 3)
@@ -247,7 +255,7 @@ void TestMovement::enPassant()
     QVERIFY(canEnPassant);
 
     // 执行吃过路兵
-    QVERIFY(c.tryMove(4, 4, 2, 3));
+    QVERIFY(c.tryMove(3, 4, 2, 3));
     // 白兵在 d6(2,3)，黑兵 d5(3,3) 被移除
     QVERIFY(c.state().pieceAt(2, 3).isValid());
     QVERIFY(!c.state().pieceAt(3, 3).isValid());
@@ -489,6 +497,134 @@ void TestMovement::resolveSanMove()
     // 此时轮到黑方。黑方 e4 非法（黑兵只能前进一格/两格到 e6/e5）
     m = c.resolveMoveFromSan(QStringLiteral("e4"));
     QVERIFY(!m.isValid());
+}
+
+// 黑兵 d2 应攻击 c1/e1，白王 e1 被将军
+void TestMovement::pawnAttackDirectionFixesCheckDetection()
+{
+    GameState s;
+    QVERIFY(s.fromFen(QStringLiteral("4k3/8/8/8/8/8/3p4/4K3 w - - 0 1")));
+    QVERIFY(ChessRules::isSquareAttacked(s, 7, 4, PieceColor::Black));
+    QVERIFY(ChessRules::isInCheck(s, PieceColor::White));
+}
+
+// 移动/吃掉一侧车只清除该侧易位权
+void TestMovement::castlingRightsOnlyClearedForMovedRook()
+{
+    GameController c;
+    QVERIFY(c.loadFen(QStringLiteral("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")));
+    QVERIFY(c.state().canCastleKingside(PieceColor::White));
+    QVERIFY(c.tryMove(7, 0, 6, 0)); // Ra1-a2
+    QVERIFY(c.state().canCastleKingside(PieceColor::White));
+    QVERIFY(!c.state().canCastleQueenside(PieceColor::White));
+
+    // 黑方走一步后，白方短易位仍合法
+    QVERIFY(c.tryMove(0, 7, 1, 7)); // Rh8-h7
+    const QVector<Move> kingMoves = c.legalMoves(7, 4);
+    bool hasKingsideCastle = false;
+    for (const Move &m : kingMoves)
+        if (m.isCastleKingside)
+            hasKingsideCastle = true;
+    QVERIFY(hasKingsideCastle);
+}
+
+// 从 UCI 列表恢复对局时，必须使用完整合法 Move（易位/吃过路兵）
+void TestMovement::loadGameRestoresFullMoveObjects()
+{
+    GameController c;
+    QVERIFY(c.loadGame(QStringLiteral("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"),
+                       QStringList() << QStringLiteral("e1g1")));
+    QCOMPARE(c.history().count(), 1);
+    QCOMPARE(c.history().at(0).san, QStringLiteral("O-O"));
+    QCOMPARE(c.history().at(0).move.color, PieceColor::White);
+    QCOMPARE(c.state().pieceAt(7, 6).type(), PieceType::King);
+    QCOMPARE(c.state().pieceAt(7, 5).type(), PieceType::Rook);
+    QVERIFY(!c.state().pieceAt(7, 7).isValid());
+
+    QVERIFY(c.loadGame(QStringLiteral("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"),
+                       QStringList() << QStringLiteral("e5d6")));
+    QCOMPARE(c.history().count(), 1);
+    QCOMPARE(c.history().at(0).move.captured, PieceType::Pawn);
+    QCOMPARE(c.state().pieceAt(2, 3).type(), PieceType::Pawn); // d6
+    QVERIFY(!c.state().pieceAt(3, 3).isValid());               // d5 被吃
+}
+
+// 只有对方能合法吃过路兵时才写 FEN 的 ep 字段
+void TestMovement::enPassantFenOnlyWhenCapturePossible()
+{
+    GameController c;
+    QVERIFY(c.tryMove(6, 4, 4, 4)); // e4，黑方没有 d4/f4 兵
+    QCOMPARE(c.state().toFen().section(' ', 3, 3), QStringLiteral("-"));
+
+    QVERIFY(c.loadFen(QStringLiteral("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1")));
+    QVERIFY(c.tryMove(6, 4, 4, 4)); // e4，黑兵 d4 可吃过路兵 e3
+    QCOMPARE(c.state().toFen().section(' ', 3, 3), QStringLiteral("e3"));
+}
+
+// 同色格双象和棋，异色格双象不判和
+void TestMovement::insufficientMaterialBishopColors()
+{
+    GameController c;
+    // 白象 f1 (7+5=12)，黑象 d3 (5+3=8)：同色格
+    QVERIFY(c.loadFen(QStringLiteral("4k3/8/8/8/8/3b4/8/4KB2 w - - 0 1")));
+    QCOMPARE(c.result(), GameController::Result::Draw);
+
+    // 黑象 c3 (5+2=7) 与白象异色格：可能协助将杀，不能判和
+    QVERIFY(c.loadFen(QStringLiteral("4k3/8/8/8/8/2b5/8/4KB2 w - - 0 1")));
+    QCOMPARE(c.result(), GameController::Result::Ongoing);
+}
+
+// 载入将死 FEN 应立即评估结果
+void TestMovement::loadFenReevaluatesResult()
+{
+    GameController c;
+    QVERIFY(c.loadFen(QStringLiteral("r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4")));
+    QCOMPARE(c.result(), GameController::Result::WhiteWin);
+    QCOMPARE(c.resultReason(), QStringLiteral("Checkmate"));
+}
+
+// SAN 支持同名棋子消歧与将军后缀
+void TestMovement::sanDisambiguationAndCheckSuffix()
+{
+    GameController c;
+    QVERIFY(c.loadFen(QStringLiteral("4k3/8/8/8/8/8/8/3NKN2 w - - 0 1")));
+    // 两马 d1/f1 均可到 e3，需列消歧
+    const Move m = c.resolveMoveFromSan(QStringLiteral("Nde3"));
+    QVERIFY(m.isValid());
+    QCOMPARE(m.fromCol, 3);
+    QCOMPARE(ChessRules::moveToSan(c.state(), m), QStringLiteral("Nde3"));
+}
+
+// 人机对战中玩家不能代 AI 走子，但可操作自己一方
+void TestMovement::humanCannotMoveAIPieces()
+{
+    GameController c;
+    AIProvider p;
+    p.name = QStringLiteral("AI");
+    c.setAIGame(true, false, p, AIProvider()); // AI 执白，玩家执黑
+    QVERIFY(!c.tryMove(6, 4, 4, 4));           // 白方 e2-e4 应被拒绝
+
+    // 模拟 AI 走完白方第一步后，轮到玩家执黑
+    QVERIFY(c.loadGame(QString(), QStringList() << QStringLiteral("e2e4")));
+    QVERIFY(c.tryMove(1, 4, 3, 4)); // 黑方 e7-e5 应允许
+}
+
+// 棋子矢量轮廓应位于单位格内且非空
+void TestMovement::piecePathsAreValid()
+{
+    const PieceType types[] = {PieceType::Pawn, PieceType::Knight, PieceType::Bishop,
+                               PieceType::Rook, PieceType::Queen, PieceType::King};
+    for (PieceType type : types) {
+        for (PieceColor color : {PieceColor::White, PieceColor::Black}) {
+            const ChessPiece piece(type, color);
+            const QRectF box = piece.path().boundingRect();
+            QVERIFY2(!box.isEmpty(), "piece path is empty");
+            QVERIFY2(box.left() >= -0.01 && box.top() >= -0.01
+                     && box.right() <= 1.01 && box.bottom() <= 1.01,
+                     "piece path exceeds unit square");
+            QVERIFY(piece.strokeColor().isValid() && piece.fillColor().isValid());
+        }
+    }
 }
 
 QTEST_MAIN(TestMovement)

@@ -2,6 +2,9 @@
 
 #include <QStandardPaths>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 
 namespace {
 
@@ -56,4 +59,42 @@ QString DataPaths::playerFile()
 QString DataPaths::currentGameFile()
 {
     return savesDir() + QStringLiteral("/current_game.json");
+}
+
+QString DataPaths::bridgeFile()
+{
+    return appDataDir() + QStringLiteral("/bridge.json");
+}
+
+bool DataPaths::readJson(const QString &path, QJsonDocument &doc, QJsonParseError *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+
+    QJsonParseError localError;
+    doc = QJsonDocument::fromJson(file.readAll(), &localError);
+    if (error)
+        *error = localError;
+    return localError.error == QJsonParseError::NoError;
+}
+
+bool DataPaths::writeJsonAtomic(const QString &path, const QJsonDocument &doc,
+                                bool privatePermissions)
+{
+    if (path.isEmpty())
+        return false;
+    const QString dir = QFileInfo(path).absolutePath();
+    if (!QDir().mkpath(dir))
+        return false;
+
+    QSaveFile file(path);
+    if (privatePermissions)
+        file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    const QByteArray data = doc.toJson(QJsonDocument::Indented);
+    if (file.write(data) != data.size())
+        return false;
+    return file.commit();
 }

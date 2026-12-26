@@ -28,6 +28,10 @@ public:
     QString language() const;
     void setLanguage(const QString &lang);
 
+    // DSH 本机控制桥开关（默认关闭）
+    bool bridgeEnabled() const;
+    void setBridgeEnabled(bool on);
+
     // 重新加载 / 保存
     void load();
     void save();
@@ -40,4 +44,5 @@ private:
     bool m_showMoveHints = true;
     bool m_animationsEnabled = true;
     QString m_language = QStringLiteral("system");
+    bool m_bridgeEnabled = false;
 };

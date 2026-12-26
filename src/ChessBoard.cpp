@@ -52,7 +52,7 @@ ChessBoard::ChessBoard(QWidget *parent)
     setFocusPolicy(Qt::StrongFocus);
 
     // 落子动画：0..1 进度，映射为从源格到目标格的像素偏移
-    m_animation.setDuration(220);
+    m_animation.setDuration(150);
     m_animation.setEasingCurve(QEasingCurve::OutCubic);
     connect(&m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_animOffset = value.toPointF();
@@ -60,6 +60,7 @@ ChessBoard::ChessBoard(QWidget *parent)
     });
     connect(&m_animation, &QVariantAnimation::finished, this, [this]() {
         m_animating = false;
+        m_animRookToCol = -1;
         // 动画结束后发出信号，并触发落子反馈
         emit moveMade(m_animFromRow, m_animFromCol, m_animToRow, m_animToCol);
         startFeedbackAnimation();
@@ -67,12 +68,31 @@ ChessBoard::ChessBoard(QWidget *parent)
     });
 
     // 落子反馈动画：目标格短暂高亮后淡出
-    m_feedbackAnim.setDuration(320);
+    m_feedbackAnim.setDuration(220);
     m_feedbackAnim.setEasingCurve(QEasingCurve::OutCubic);
     connect(&m_feedbackAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_feedbackAlpha = value.toReal();
         update();
     });
+
+    // 提示圆点 / 选中高亮：线性淡入，避免选中瞬间突兀出现
+    m_hintAnim.setDuration(70);
+    m_hintAnim.setEasingCurve(QEasingCurve::Linear);
+    connect(&m_hintAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        m_hintAlpha = value.toReal();
+        update();
+    });
+}
+
+void ChessBoard::startHintFadeIn()
+{
+    m_hintAnim.stop();
+    // 上一次淡入已完成则从 0 开始；中途换选则从当前透明度继续，避免闪烁
+    if (m_hintAlpha >= 1.0)
+        m_hintAlpha = 0.0;
+    m_hintAnim.setStartValue(m_hintAlpha);
+    m_hintAnim.setEndValue(1.0);
+    m_hintAnim.start();
 }
 
 void ChessBoard::setController(GameController *controller)
@@ -122,11 +142,27 @@ QRectF ChessBoard::boardRect() const
     return QRectF(x, y, side, side);
 }
 
+void ChessBoard::setFlipped(bool flipped)
+{
+    if (m_flipped == flipped)
+        return;
+    m_flipped = flipped;
+    m_hasSelection = false;
+    m_selectedRow = m_selectedCol = -1;
+    m_hoverRow = m_hoverCol = -1;
+    m_legalTargets.clear();
+    update();
+}
+
 QRectF ChessBoard::squareRect(int row, int col) const
 {
     const QRectF board = boardRect();
     const qreal cell = board.width() / kBoardSize;
-    return QRectF(board.left() + col * cell, board.top() + row * cell, cell, cell);
+    // 180° 翻转：黑方底线（row 0）位于下方，a 列位于右侧
+    const int visualRow = m_flipped ? (kBoardSize - 1 - row) : row;
+    const int visualCol = m_flipped ? (kBoardSize - 1 - col) : col;
+    return QRectF(board.left() + visualCol * cell,
+                  board.top() + visualRow * cell, cell, cell);
 }
 
 bool ChessBoard::squareAt(const QPointF &pos, int &row, int &col) const
@@ -135,9 +171,13 @@ bool ChessBoard::squareAt(const QPointF &pos, int &row, int &col) const
     if (!board.contains(pos))
         return false;
     const qreal cell = board.width() / kBoardSize;
-    col = qFloor((pos.x() - board.left()) / cell);
-    row = qFloor((pos.y() - board.top()) / cell);
-    return row >= 0 && row < kBoardSize && col >= 0 && col < kBoardSize;
+    const int visualCol = qFloor((pos.x() - board.left()) / cell);
+    const int visualRow = qFloor((pos.y() - board.top()) / cell);
+    if (visualRow < 0 || visualRow >= kBoardSize || visualCol < 0 || visualCol >= kBoardSize)
+        return false;
+    row = m_flipped ? (kBoardSize - 1 - visualRow) : visualRow;
+    col = m_flipped ? (kBoardSize - 1 - visualCol) : visualCol;
+    return true;
 }
 
 void ChessBoard::paintEvent(QPaintEvent *event)
@@ -190,20 +230,28 @@ void ChessBoard::paintEvent(QPaintEvent *event)
             const ChessPiece &piece = pieceAt(row, col);
             if (!piece.isValid())
                 continue;
-            // 动画中的棋子由下方单独绘制
-            if (m_animating && row == m_animFromRow && col == m_animFromCol)
+            // 动画中的棋子与目标格由下方单独绘制，避免提前显示终态
+            if (m_animating && row == m_animToRow
+                && (col == m_animToCol || col == m_animRookToCol))
                 continue;
+            // 易位期间车仍在源格显示，动画结束再落到目标格
+            if (m_animating && row == m_animToRow && m_animRookToCol >= 0
+                && col == (m_animRookToCol == 5 ? 7 : 0)) {
+                drawPiece(painter, ChessPiece(PieceType::Rook, m_animPiece.color()),
+                          squareRect(row, col));
+                continue;
+            }
             QRectF rect = squareRect(row, col);
             drawPiece(painter, piece, rect);
         }
     }
 
-    // ---- 绘制动画中的棋子（叠加在目标格上方）----
-    if (m_animating) {
-        const ChessPiece &piece = pieceAt(m_animFromRow, m_animFromCol);
-        QRectF rect = squareRect(m_animToRow, m_animToCol);
+    // ---- 绘制动画中的棋子（从源格平滑移动到目标格）----
+    // m_animOffset 从 (0,0) 插值到 目标格-源格 的偏移，故必须从源格起绘
+    if (m_animating && m_animPiece.isValid()) {
+        QRectF rect = squareRect(m_animFromRow, m_animFromCol);
         rect.translate(m_animOffset);
-        drawPiece(painter, piece, rect);
+        drawPiece(painter, m_animPiece, rect);
     }
 
     // ---- 坐标标注 ----
@@ -233,7 +281,9 @@ void ChessBoard::drawSquare(QPainter &painter, int row, int col, const QRectF &r
     }
     // 选中高亮
     if (m_hasSelection && row == m_selectedRow && col == m_selectedCol) {
-        painter.fillPath(squarePath, kSelectedOverlay);
+        QColor selected = kSelectedOverlay;
+        selected.setAlphaF(selected.alphaF() * m_hintAlpha);
+        painter.fillPath(squarePath, selected);
     }
 }
 
@@ -291,13 +341,17 @@ void ChessBoard::drawMoveHints(QPainter &painter)
         const bool hasPiece = pieceAt(row, col).isValid() || m.isEnPassant;
         if (hasPiece) {
             // 可吃子：绘制圆环
-            painter.setPen(QPen(kHintDotCapture, cell * 0.06));
+            QColor capture = kHintDotCapture;
+            capture.setAlphaF(capture.alphaF() * m_hintAlpha);
+            painter.setPen(QPen(capture, cell * 0.06));
             painter.setBrush(Qt::NoBrush);
             painter.drawEllipse(center, cell * 0.30, cell * 0.30);
         } else {
             // 空位：绘制圆点
             painter.setPen(Qt::NoPen);
-            painter.setBrush(kHintDot);
+            QColor dot = kHintDot;
+            dot.setAlphaF(dot.alphaF() * m_hintAlpha);
+            painter.setBrush(dot);
             painter.drawEllipse(center, cell * 0.13, cell * 0.13);
         }
     }
@@ -348,17 +402,19 @@ void ChessBoard::drawCoordinates(QPainter &painter)
     font.setBold(true);
     painter.setFont(font);
 
-    // 列标注（底部）
+    // 列标注（底边；翻转后底边对应逻辑第 0 行）
+    const int bottomRow = m_flipped ? 0 : 7;
     for (int col = 0; col < kBoardSize; ++col) {
-        const QRectF rect = squareRect(7, col);
+        const QRectF rect = squareRect(bottomRow, col);
         const QChar letter = QChar('a' + col);
         painter.drawText(rect.adjusted(0, 0, 0, -rect.height() * 0.06),
                          Qt::AlignBottom | Qt::AlignHCenter, QString(letter));
     }
 
-    // 行标注（左侧）
+    // 行标注（左边；翻转后左边对应逻辑第 7 列）
+    const int leftCol = m_flipped ? 7 : 0;
     for (int row = 0; row < kBoardSize; ++row) {
-        const QRectF rect = squareRect(row, 0);
+        const QRectF rect = squareRect(row, leftCol);
         const QString num = QString::number(8 - row);
         painter.drawText(rect.adjusted(rect.width() * 0.06, 0, 0, 0),
                          Qt::AlignTop | Qt::AlignLeft, num);
@@ -377,6 +433,12 @@ void ChessBoard::mousePressEvent(QMouseEvent *event)
         return; // 动画期间限制输入
     if (m_controller->isAIThinking())
         return; // AI 思考期间禁止玩家操作
+    // 当前回合由 AI 控制（如 AI vs AI 暂停/停止时）也禁止玩家代走
+    const bool aiControlsTurn = (m_controller->currentTurn() == PieceColor::White)
+                                    ? m_controller->isWhiteAI()
+                                    : m_controller->isBlackAI();
+    if (aiControlsTurn)
+        return;
 
     int row, col;
     if (!squareAt(event->position(), row, col))
@@ -405,6 +467,7 @@ void ChessBoard::mousePressEvent(QMouseEvent *event)
             m_selectedRow = row;
             m_selectedCol = col;
             m_legalTargets = m_controller->legalMoves(row, col);
+            startHintFadeIn();
             update();
         } else {
             m_hasSelection = false;
@@ -421,6 +484,7 @@ void ChessBoard::mousePressEvent(QMouseEvent *event)
         m_selectedRow = row;
         m_selectedCol = col;
         m_legalTargets = m_controller->legalMoves(row, col);
+        startHintFadeIn();
         update();
     } else {
         // 点击空格或错误阵营的棋子 -> 取消选中
@@ -473,6 +537,7 @@ void ChessBoard::startMoveAnimation(int fromRow, int fromCol, int toRow, int toC
     const QPointF delta = toCenter - fromCenter;
 
     m_animation.stop();
+    m_animOffset = QPointF(0, 0);
     m_animation.setStartValue(QPointF(0, 0));
     m_animation.setEndValue(delta);
     m_animation.start();
@@ -501,6 +566,13 @@ void ChessBoard::onMoveCommitted(const Move &move)
     m_lastToRow = move.toRow;
     m_lastToCol = move.toCol;
 
+    // 记录走子前的棋子（升变时展示目标棋子），因为控制器状态已是走子后
+    m_animPiece = move.isPromotion
+                      ? ChessPiece(move.promotion, move.color)
+                      : ChessPiece(move.piece, move.color);
+    m_animRookToCol = move.isCastleKingside ? 5
+                      : (move.isCastleQueenside ? 3 : -1);
+
     // 播放移动动画
     startMoveAnimation(move.fromRow, move.fromCol, move.toRow, move.toCol);
 }
@@ -516,6 +588,7 @@ void ChessBoard::onUndoPerformed()
     m_selectedRow = m_selectedCol = -1;
     m_legalTargets.clear();
     m_animating = false;
+    m_animRookToCol = -1;
     m_animation.stop();
     update();
 }
@@ -527,6 +600,7 @@ void ChessBoard::onGameReset()
     m_legalTargets.clear();
     m_hasLastMove = false;
     m_animating = false;
+    m_animRookToCol = -1;
     m_animation.stop();
     update();
 }

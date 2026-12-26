@@ -30,5 +30,13 @@ struct Move
     PieceType piece = PieceType::None;
     PieceColor color = PieceColor::White;
 
-    bool isValid() const { return fromRow >= 0 && toRow >= 0; }
+    static constexpr int kBoardSize = 8;
+
+    bool isValid() const
+    {
+        return fromRow >= 0 && fromRow < kBoardSize
+            && fromCol >= 0 && fromCol < kBoardSize
+            && toRow >= 0 && toRow < kBoardSize
+            && toCol >= 0 && toCol < kBoardSize;
+    }
 };

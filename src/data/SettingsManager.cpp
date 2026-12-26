@@ -68,17 +68,32 @@ void SettingsManager::setLanguage(const QString &lang)
     emit settingsChanged();
 }
 
+bool SettingsManager::bridgeEnabled() const
+{
+    return m_bridgeEnabled;
+}
+
+void SettingsManager::setBridgeEnabled(bool on)
+{
+    if (on == m_bridgeEnabled)
+        return;
+    m_bridgeEnabled = on;
+    save();
+    emit settingsChanged();
+}
+
 void SettingsManager::load()
 {
-    QFile file(DataPaths::settingsFile());
-    if (!file.open(QIODevice::ReadOnly))
+    QJsonDocument doc;
+    if (!DataPaths::readJson(DataPaths::settingsFile(), doc) || !doc.isObject())
         return;
 
-    const QJsonObject obj = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonObject obj = doc.object();
     m_theme = obj["theme"].toString(QStringLiteral("dark"));
     m_showMoveHints = obj["showMoveHints"].toBool(true);
     m_animationsEnabled = obj["animationsEnabled"].toBool(true);
     m_language = obj["language"].toString(QStringLiteral("system"));
+    m_bridgeEnabled = obj["bridgeEnabled"].toBool(false);
 }
 
 void SettingsManager::save()
@@ -88,9 +103,7 @@ void SettingsManager::save()
     obj["showMoveHints"] = m_showMoveHints;
     obj["animationsEnabled"] = m_animationsEnabled;
     obj["language"] = m_language;
+    obj["bridgeEnabled"] = m_bridgeEnabled;
 
-    QFile file(DataPaths::settingsFile());
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-        return;
-    file.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+    DataPaths::writeJsonAtomic(DataPaths::settingsFile(), QJsonDocument(obj));
 }

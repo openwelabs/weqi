@@ -6,6 +6,7 @@
 #include "GameController.h"
 
 class QLabel;
+class QTextEdit;
 class QListWidget;
 class QPushButton;
 class QWidget;
@@ -60,6 +61,7 @@ private:
 
     // AI 相关
     void onAIThinkingChanged(bool thinking, const QString &name, const QString &model);
+    void onAIThinkingProgress(const QString &text);
     void onAIRequestFailed(const QString &error);
     void onCancelAIClicked();
     void onRetryAIClicked();
@@ -73,12 +75,16 @@ private:
     void onAIVsAIResumeClicked();
     void onAIVsAIStopClicked();
 
+    // 根据对局模式与执子方更新棋盘朝向（玩家执黑时黑棋在下方）
+    void updateBoardOrientation();
+
     // 更新信息面板
     void updateInfoPanel();
     void updateMovePanel();
 
     // 结算覆盖层显示/隐藏
     void showSettlement(GameController::Result result, const QString &reason);
+    void updateSettlementText(GameController::Result result, const QString &reason);
     void hideSettlement();
 
     // 对局保存
@@ -127,6 +133,8 @@ private:
     QWidget *m_aiThinkingPanel = nullptr;
     QLabel *m_aiThinkingLabel = nullptr;
     QLabel *m_aiThinkingModelLabel = nullptr;
+    QTextEdit *m_aiThinkingDetail = nullptr; // 实时思考/回复片段（可滚动）
+    QString m_aiThinkingDetailText;
     QPushButton *m_cancelAIButton = nullptr;
     QTimer *m_aiThinkingAnimTimer = nullptr;
     int m_aiThinkingDotCount = 0;
@@ -168,4 +176,6 @@ private:
     QWidget *m_settlementOverlay = nullptr;
     QLabel *m_settlementTitle = nullptr;
     QLabel *m_settlementSubtitle = nullptr;
+    GameController::Result m_lastSettlementResult = GameController::Result::Ongoing;
+    QString m_lastSettlementReason;
 };

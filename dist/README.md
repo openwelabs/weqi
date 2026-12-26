@@ -1,22 +1,15 @@
 # Weqi 可分发目录
 
-本目录包含编译好的 **Weqi** 可执行文件与 Python AI 适配器，用于打包成
-`.deb`（Linux）、`.rpm`（Linux）、`.exe`（Windows）、`.AppImage`（Linux）
-等安装包。
+本目录包含打包脚本与桌面入口/图标。脚本会先从项目根目录 CMake 构建
+**Weqi** 并同步根目录 `ai_adapter/`，再生成 `.deb`（Linux）、`.rpm`（Linux）、
+`.exe`（Windows）、`.AppImage`（Linux）等安装包。
+
+可通过环境变量 `WEQI_BINARY` 指定已编译的二进制、`WEQI_BUILD_DIR` 指定构建目录。
 
 ## 目录结构
 
 ```
 dist/
-├── Weqi                  # 编译好的 C++ 二进制（Qt6 Widgets，含 7 种语言 .qm）
-├── ai_adapter/           # Python AI 适配器（C++ 通过 QProcess 调用）
-│   ├── main.py
-│   ├── parser.py
-│   ├── test_i18n_ai.py
-│   ├── test_parser.py
-│   └── providers/
-│       ├── __init__.py
-│       └── openai_compatible.py
 ├── package-deb.sh        # 打包 .deb（Linux）
 ├── package-rpm.sh        # 打包 .rpm（Linux，Fedora/RHEL/openSUSE）
 ├── weqi.spec             # RPM spec 文件
@@ -29,8 +22,8 @@ dist/
 
 ## 运行依赖
 
-- **Linux**: Qt 6（≥ 6.2，Widgets 模块）、Python 3
-- **Windows**: Qt 6（≥ 6.2，Widgets 模块）、Python 3
+- **Linux**: Qt 6（≥ 6.2，Widgets + Network 模块）、Python 3
+- **Windows**: Qt 6（≥ 6.2，Widgets + Network 模块）、Python 3
 
 > 二进制链接的是系统 Qt6 共享库，未静态打包。打包安装包时需一并带上
 > Qt 运行库（见下方各平台说明）。
@@ -44,8 +37,8 @@ dist/
 3. `<可执行文件目录>/../../ai_adapter/main.py`
 4. `/usr/share/weqi/ai_adapter/main.py`（Linux 打包安装时）
 
-因此本目录中 `Weqi` 与 `ai_adapter/` 平级即可正常工作；RPM/deb 安装到
-`/usr/bin/weqi` 时，适配器位于 `/usr/share/weqi/ai_adapter/` 也能被找到。
+因此开发构建时 `build/Weqi` 与根目录 `ai_adapter/` 平级即可正常工作；
+RPM/deb 安装到 `/usr/bin/weqi` 时，适配器位于 `/usr/share/weqi/ai_adapter/` 也能被找到。
 
 ## 打包 .deb（Linux）
 

@@ -18,8 +18,8 @@ public:
     int count() const { return m_records.size(); }
     const GameRecord *at(int index) const;
 
-    // 添加一条对局记录并持久化
-    void addRecord(const GameRecord &record);
+    // 添加一条对局记录并持久化；写入失败返回 false
+    bool addRecord(const GameRecord &record);
 
     // 删除一条记录
     void removeRecord(const QString &id);

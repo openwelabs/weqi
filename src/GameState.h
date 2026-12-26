@@ -30,6 +30,9 @@ public:
     bool canCastleKingside(PieceColor color) const;
     bool canCastleQueenside(PieceColor color) const;
     void setCastlingRights(PieceColor color, bool kingside, bool queenside);
+    // 仅修改一侧易位权限（动单侧车或吃掉单侧车时使用）
+    void setCastlingKingside(PieceColor color, bool allowed);
+    void setCastlingQueenside(PieceColor color, bool allowed);
 
     // 吃过路兵目标格（-1 表示无）
     int enPassantRow() const { return m_enPassantRow; }

@@ -836,4 +836,155 @@
         <translation>Налаштовано постачальників: %1</translation>
     </message>
 </context>
+    <context>
+        <name>AIManager</name>
+        <message>
+            <source>AI 请求失败</source>
+            <translation>Помилка запиту до ШІ</translation>
+        </message>
+        <message>
+            <source>AI 未返回有效走法</source>
+            <translation>ШІ не повернув дійсний хід</translation>
+        </message>
+        <message>
+            <source>无法启动 Python（请确认已安装 python3）</source>
+            <translation>Не вдалося запустити Python (встановіть python3)</translation>
+        </message>
+        <message>
+            <source>AI 进程异常退出: %1</source>
+            <translation>Процес ШІ завершився аварійно: %1</translation>
+        </message>
+        <message>
+            <source>AI 进程异常退出</source>
+            <translation>Процес ШІ завершився аварійно</translation>
+        </message>
+        <message>
+            <source>AI 请求超时</source>
+            <translation>Час очікування запиту вичерпано</translation>
+        </message>
+        <message>
+            <source>无法启动 AI 请求</source>
+            <translation>Не вдалося запустити запит до ШІ</translation>
+        </message>
+        <message>
+            <source>AI 连续多次返回无效走法，已停止。</source>
+            <translation>ШІ повторно повертав недійсні ходи, запит зупинено.</translation>
+        </message>
+        <message>
+            <source>AI 思考过程</source>
+            <translation>Міркування ШІ</translation>
+        </message>
+        <message>
+            <source>等待 AI 输出…</source>
+            <translation>Очікування відповіді ШІ…</translation>
+        </message>
+        <message>
+            <source>选择服务商</source>
+            <translation>Провайдер</translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation>Власний</translation>
+        </message>
+        <message>
+            <source>输入 API Key</source>
+            <translation>Введіть API Key</translation>
+        </message>
+        <message>
+            <source>请填写 API Key。</source>
+            <translation>Введіть API Key.</translation>
+        </message>
+        <message>
+            <source>请填写名称、Base URL 与模型。</source>
+            <translation>Заповніть назву, Base URL і модель.</translation>
+        </message>
+        <message>
+            <source>选择服务商后自动填入地址与模型，只需输入 API Key；也可切到自定义手动填写。API Key 仅保存在系统用户数据目录。</source>
+            <translation>Оберіть провайдера — Base URL і моделі заповняться автоматично, достатньо ввести API Key. Перемкніть на «Власний» для ручного редагування. API Key зберігається лише у вашому каталозі даних.</translation>
+        </message>
+        <message>
+            <source>选择模型提供商</source>
+            <translation>Провайдер моделі</translation>
+        </message>
+        <message>
+            <source>下拉选择服务商后只需填 API Key 并选模型；选「自定义」可手填地址。API Key 仅保存在系统用户数据目录。</source>
+            <translation>Оберіть провайдера у списку, введіть API Key і виберіть модель. Оберіть «Власний», щоб вказати URL вручну. API Key зберігається лише у вашому каталозі даних.</translation>
+        </message>
+        <message>
+            <source>获取模型</source>
+            <translation>Отримати моделі</translation>
+        </message>
+        <message>
+            <source>获取中…</source>
+            <translation>Отримання…</translation>
+        </message>
+        <message>
+            <source>请先填写 Base URL。</source>
+            <translation>Спочатку введіть Base URL.</translation>
+        </message>
+        <message>
+            <source>无法启动模型列表请求。</source>
+            <translation>Не вдалося запустити запит списку моделей.</translation>
+        </message>
+        <message>
+            <source>未获取到可用模型，请手动填写。</source>
+            <translation>Моделі не знайдено, введіть вручну.</translation>
+        </message>
+        <message>
+            <source>获取模型失败：%1</source>
+            <translation>Не вдалося отримати моделі: %1</translation>
+        </message>
+        <message>
+            <source>获取模型列表失败</source>
+            <translation>Не вдалося отримати список моделей</translation>
+        </message>
+        <message>
+            <source>设置速度（仅 gpt 模型）</source>
+            <translation>Швидкість (лише для моделей gpt)</translation>
+        </message>
+        <message>
+            <source>极速</source>
+            <translation>Максимальна</translation>
+        </message>
+        <message>
+            <source>标准</source>
+            <translation>Стандартна</translation>
+        </message>
+        <message>
+            <source>深度</source>
+            <translation>Глибока</translation>
+        </message>
+        <message>
+            <source>启用 DSH 控制桥（仅本机）</source>
+            <translation>Увімкнути міст керування DSH (лише локально)</translation>
+        </message>
+        <message>
+            <source>控制桥已启动：127.0.0.1:%1，凭据见 bridge.json（仅本机可访问）</source>
+            <translation>Міст працює на 127.0.0.1:%1; токен у bridge.json (лише локально)</translation>
+        </message>
+        <message>
+            <source>控制桥未启用；DSH 插件可通过 --bridge 启动 Weqi。</source>
+            <translation>Міст вимкнено; плагін DSH може запустити Weqi через --bridge.</translation>
+        </message>
+        <message>
+            <source>测试 DSH 连接</source>
+            <translation>Перевірити з'єднання DSH</translation>
+        </message>
+        <message>
+            <source>测试中…</source>
+            <translation>Перевірка…</translation>
+        </message>
+        <message>
+            <source>无法启动 DSH 连接测试。</source>
+            <translation>Не вдалося запустити перевірку DSH.</translation>
+        </message>
+        <message>
+            <source>DSH 连接正常，发现 %1 个模型。</source>
+            <translation>DSH підключено, знайдено моделей: %1.</translation>
+        </message>
+        <message>
+            <source>DSH 连接失败：%1</source>
+            <translation>Помилка з'єднання DSH: %1</translation>
+        </message>
+    </context>
 </TS>

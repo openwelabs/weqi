@@ -25,6 +25,7 @@ class GameHistoryManager;
 class StatsManager;
 class AIManager;
 class LanguageManager;
+class BridgeServer;
 
 // 主窗口：应用外壳。
 // 持有所有数据管理器与页面，通过 QStackedWidget 管理页面导航。
@@ -44,6 +45,10 @@ public:
     GameController *controller() const { return m_controller; }
     AIManager *aiManager() const { return m_aiManager; }
     LanguageManager *language() const { return m_language; }
+    BridgeServer *bridgeServer() const { return m_bridgeServer; }
+
+    // 命令行 --bridge 覆盖：强制启用控制桥
+    void setBridgeForced(bool on, quint16 port = 31811);
 
     // ---- 页面导航 ----
     void showHome();
@@ -83,6 +88,9 @@ private:
     StatsManager *m_stats = nullptr;
     AIManager *m_aiManager = nullptr;
     LanguageManager *m_language = nullptr;
+    BridgeServer *m_bridgeServer = nullptr;
+    bool m_bridgeForced = false;
+    quint16 m_bridgePort = 31811;
 
     // 棋局控制器（GamePage 使用）
     GameController *m_controller = nullptr;

@@ -15,6 +15,7 @@ struct AIProvider
     QString baseUrl;     // Base URL
     QString apiKey;      // API Key（私密）
     QString model;       // 模型名称
+    QString gptSpeed;    // 可选：仅 GPT 模型的速度档位（"fast"/"normal"/"deep"，空表示默认）
 
     QJsonObject toJson() const;
     static AIProvider fromJson(const QJsonObject &obj);

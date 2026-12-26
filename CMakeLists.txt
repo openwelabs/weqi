@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(Weqi
-    VERSION 0.1.0
+    VERSION 2.0.0
     DESCRIPTION "A modern open-source desktop chess application"
     LANGUAGES CXX
 )
@@ -17,10 +17,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra)
 endif()
 
-find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets LinguistTools)
+find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Network LinguistTools Test)
 
-qt_add_executable(Weqi
-    src/main.cpp
+# 主程序与 UI 回归测试共享的应用源码
+set(WEQI_APP_SOURCES
     src/MainWindow.cpp
     src/MainWindow.h
     src/ChessBoard.cpp
@@ -76,10 +76,26 @@ qt_add_executable(Weqi
     src/data/RatingSystem.h
     src/ai/AIManager.cpp
     src/ai/AIManager.h
+    src/net/BridgeServer.cpp
+    src/net/BridgeServer.h
+)
+# 转为绝对路径，供子目录 tests 复用同一份源码列表
+foreach(_src IN LISTS WEQI_APP_SOURCES)
+    if(NOT IS_ABSOLUTE "${_src}")
+        list(APPEND WEQI_APP_ABS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/${_src}")
+    else()
+        list(APPEND WEQI_APP_ABS_SOURCES "${_src}")
+    endif()
+endforeach()
+set(WEQI_APP_SOURCES ${WEQI_APP_ABS_SOURCES})
+
+qt_add_executable(Weqi
+    src/main.cpp
+    ${WEQI_APP_SOURCES}
     resources/resources.qrc
 )
 
-target_link_libraries(Weqi PRIVATE Qt6::Widgets)
+target_link_libraries(Weqi PRIVATE Qt6::Widgets Qt6::Network)
 
 # ---- 国际化 ----
 # 用 lupdate 从源码提取 tr() 字符串生成 .ts，lrelease 编译为 .qm，
@@ -107,6 +123,7 @@ target_include_directories(Weqi PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pages
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ai
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/net
 )
 
 # 让程序在 Linux 上正确显示窗口图标
@@ -114,3 +131,7 @@ set_target_properties(Weqi PROPERTIES
     WIN32_EXECUTABLE TRUE
     MACOSX_BUNDLE TRUE
 )
+
+# ---- 测试与 AI 走法验证器 ----
+enable_testing()
+add_subdirectory(tests)

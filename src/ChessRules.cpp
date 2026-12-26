@@ -10,15 +10,49 @@ bool inBoard(int row, int col)
         && col >= 0 && col < GameState::kBoardSize;
 }
 
+// 仅当对方确实存在合法的吃过路兵走法时才记录过路兵目标格，
+// 否则同一局面会因无关的兵双步而产生不同 FEN，导致三次重复漏判。
+bool canCaptureEnPassant(const GameState &state, int epRow, int epCol)
+{
+    if (epRow < 0 || epCol < 0 || state.pieceAt(epRow, epCol).isValid())
+        return false;
+
+    const PieceColor capturer = state.turn();
+    const int pawnRow = (capturer == PieceColor::White) ? epRow + 1 : epRow - 1;
+    for (int dc : {-1, 1}) {
+        const int pawnCol = epCol + dc;
+        if (!inBoard(pawnRow, pawnCol))
+            continue;
+        const ChessPiece &p = state.pieceAt(pawnRow, pawnCol);
+        if (!p.isValid() || p.type() != PieceType::Pawn || p.color() != capturer)
+            continue;
+
+        Move m;
+        m.fromRow = pawnRow;
+        m.fromCol = pawnCol;
+        m.toRow = epRow;
+        m.toCol = epCol;
+        m.piece = PieceType::Pawn;
+        m.color = capturer;
+        m.isEnPassant = true;
+        m.captured = PieceType::Pawn;
+        m.capturedRow = pawnRow;
+        m.capturedCol = epCol;
+        if (ChessRules::isMoveLegal(state, m))
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 // 判断 (row,col) 是否被 byColor 方的棋子攻击。
 // 通过反向扫描：检查该格是否在对方棋子（兵/马/象/车/后/王）的攻击范围内。
 bool ChessRules::isSquareAttacked(const GameState &state, int row, int col, PieceColor byColor)
 {
-    // 兵：对方兵从 (row,col) 的斜前方攻击。若 byColor 是白方，白兵向上（row 减小），
-    // 攻击 (row,col) 的白兵位于 (row+1, col±1)。
-    const int pawnDir = (byColor == PieceColor::White) ? -1 : 1;
+    // 兵：白兵向上（row 减小）前进，因此攻击 (row,col) 的白兵位于其下方 (row+1, col±1)；
+    // 黑兵向下（row 增大）前进，攻击 (row,col) 的黑兵位于其上方 (row-1, col±1)。
+    const int pawnDir = (byColor == PieceColor::White) ? 1 : -1;
     for (int dc : {-1, 1}) {
         const int r = row + pawnDir;
         const int c = col + dc;
@@ -189,23 +223,22 @@ QVector<Move> ChessRules::generatePseudoLegalMoves(const GameState &state, int r
                     addMove(r, c, true, target.type(), r, c);
                 }
             }
-            // 吃过路兵：过路兵在 (row + dir, c)，兵斜向落到其越过的空格 (row + 2*dir, c)。
-            // 与普通斜向吃子不同，目标格是过路兵身后的空格，故独立判断（可能同时生成两种走法）。
-            if (state.enPassantRow() == row + 2 * dir && state.enPassantCol() == c) {
-                const int destRow = row + 2 * dir;
-                if (inBoard(destRow, c) && !state.pieceAt(destRow, c).isValid()) {
-                    const ChessPiece &epPawn = state.pieceAt(r, c);
-                    if (epPawn.isValid() && epPawn.type() == PieceType::Pawn
-                        && epPawn.color() == opponent) {
-                        Move m;
-                        m.fromRow = row; m.fromCol = col;
-                        m.toRow = destRow; m.toCol = c;
-                        m.piece = PieceType::Pawn; m.color = color;
-                        m.isEnPassant = true;
-                        m.captured = PieceType::Pawn;
-                        m.capturedRow = r; m.capturedCol = c; // 过路兵所在格
-                        moves.append(m);
-                    }
+            // 吃过路兵：FEN 的 enPassant 是对方兵双步越过的空格（目标格），
+            // 本方兵斜向前进一格到该空格，并吃掉自己同排相邻格上的对方兵。
+            const int destRow = row + dir;
+            if (state.enPassantRow() == destRow && state.enPassantCol() == c
+                && inBoard(destRow, c) && !state.pieceAt(destRow, c).isValid()) {
+                const ChessPiece &epPawn = state.pieceAt(row, c);
+                if (epPawn.isValid() && epPawn.type() == PieceType::Pawn
+                    && epPawn.color() == opponent) {
+                    Move m;
+                    m.fromRow = row; m.fromCol = col;
+                    m.toRow = destRow; m.toCol = c;
+                    m.piece = PieceType::Pawn; m.color = color;
+                    m.isEnPassant = true;
+                    m.captured = PieceType::Pawn;
+                    m.capturedRow = row; m.capturedCol = c; // 被吃的过路兵所在格
+                    moves.append(m);
                 }
             }
         }
@@ -447,45 +480,37 @@ GameState ChessRules::makeMove(const GameState &state, const Move &move)
         next.setPiece(move.fromRow, move.fromCol, ChessPiece());
     }
 
-    // 设置吃过路兵目标格：兵从起始位置前进两格
-    if (moving.type() == PieceType::Pawn
-        && qAbs(move.toRow - move.fromRow) == 2) {
-        const int epRow = (move.fromRow + move.toRow) / 2;
-        next.setEnPassant(epRow, move.fromCol);
-    }
-
-    // 更新易位权限：王或车移动后失去对应权限
+    // 更新易位权限：王移动失去两侧权限，车移动/被吃只失去对应一侧权限
     if (moving.type() == PieceType::King) {
         next.setCastlingRights(moving.color(), false, false);
     }
     if (moving.type() == PieceType::Rook) {
         const int row = move.fromRow;
         const int col = move.fromCol;
-        if (moving.color() == PieceColor::White) {
-            if (row == 7 && col == 0) next.setCastlingRights(PieceColor::White, false, false);
-            if (row == 7 && col == 7) next.setCastlingRights(PieceColor::White, false, false);
-        } else {
-            if (row == 0 && col == 0) next.setCastlingRights(PieceColor::Black, false, false);
-            if (row == 0 && col == 7) next.setCastlingRights(PieceColor::Black, false, false);
-        }
+        if (row == 7 && col == 0) next.setCastlingQueenside(PieceColor::White, false);
+        if (row == 7 && col == 7) next.setCastlingKingside(PieceColor::White, false);
+        if (row == 0 && col == 0) next.setCastlingQueenside(PieceColor::Black, false);
+        if (row == 0 && col == 7) next.setCastlingKingside(PieceColor::Black, false);
     }
-    // 车被吃掉时也失去对应权限
     if (move.captured == PieceType::Rook) {
         const int row = move.toRow;
         const int col = move.toCol;
-        const PieceColor capturedColor = (moving.color() == PieceColor::White)
-                                             ? PieceColor::Black : PieceColor::White;
-        if (capturedColor == PieceColor::White) {
-            if (row == 7 && col == 0) next.setCastlingRights(PieceColor::White, false, false);
-            if (row == 7 && col == 7) next.setCastlingRights(PieceColor::White, false, false);
-        } else {
-            if (row == 0 && col == 0) next.setCastlingRights(PieceColor::Black, false, false);
-            if (row == 0 && col == 7) next.setCastlingRights(PieceColor::Black, false, false);
-        }
+        if (row == 7 && col == 0) next.setCastlingQueenside(PieceColor::White, false);
+        if (row == 7 && col == 7) next.setCastlingKingside(PieceColor::White, false);
+        if (row == 0 && col == 0) next.setCastlingQueenside(PieceColor::Black, false);
+        if (row == 0 && col == 7) next.setCastlingKingside(PieceColor::Black, false);
     }
 
     // 切换回合
     next.setTurn((state.turn() == PieceColor::White) ? PieceColor::Black : PieceColor::White);
+
+    // 设置吃过路兵目标格：兵从起始位置前进两格，且对方有合法吃过路兵的棋子
+    if (moving.type() == PieceType::Pawn
+        && qAbs(move.toRow - move.fromRow) == 2) {
+        const int epRow = (move.fromRow + move.toRow) / 2;
+        if (canCaptureEnPassant(next, epRow, move.fromCol))
+            next.setEnPassant(epRow, move.fromCol);
+    }
 
     // 完整回合数：黑方走完后递增
     if (state.turn() == PieceColor::Black)
@@ -494,14 +519,17 @@ GameState ChessRules::makeMove(const GameState &state, const Move &move)
     return next;
 }
 
-// 生成一步棋的代数记谱（SAN）。
+// 生成一步棋的代数记谱（SAN），包含消歧、将军/将杀与吃过路兵标记。
 QString ChessRules::moveToSan(const GameState &state, const Move &move)
 {
-    Q_UNUSED(state);
-    if (move.isCastleKingside)
-        return QStringLiteral("O-O");
-    if (move.isCastleQueenside)
-        return QStringLiteral("O-O-O");
+    if (move.isCastleKingside || move.isCastleQueenside) {
+        QString san = move.isCastleKingside ? QStringLiteral("O-O")
+                                            : QStringLiteral("O-O-O");
+        const GameState after = makeMove(state, move);
+        if (isInCheck(after, after.turn()))
+            san += hasNoLegalMoves(after, after.turn()) ? '#' : '+';
+        return san;
+    }
 
     QString san;
 
@@ -514,6 +542,36 @@ QString ChessRules::moveToSan(const GameState &state, const Move &move)
         case PieceType::Queen:  san += 'Q'; break;
         case PieceType::King:   san += 'K'; break;
         default: break;
+        }
+    }
+
+    // 同名棋子消歧：仅在另有同类棋子可走到同一目标格时添加来源行/列
+    if (move.piece != PieceType::Pawn && move.piece != PieceType::King) {
+        bool sameCol = false;
+        bool sameRow = false;
+        const QVector<Move> candidates = getAllLegalMoves(state, move.color);
+        for (const Move &other : candidates) {
+            if (other.fromRow == move.fromRow && other.fromCol == move.fromCol)
+                continue;
+            if (other.piece != move.piece || other.toRow != move.toRow || other.toCol != move.toCol)
+                continue;
+            if (other.isPromotion != move.isPromotion
+                || (other.isPromotion && other.promotion != move.promotion))
+                continue;
+            if (other.fromCol == move.fromCol)
+                sameCol = true;
+            if (other.fromRow == move.fromRow)
+                sameRow = true;
+        }
+        if (sameCol || sameRow) {
+            if (!sameCol)
+                san += QChar('a' + move.fromCol);
+            else if (!sameRow)
+                san += QString::number(8 - move.fromRow);
+            else {
+                san += QChar('a' + move.fromCol);
+                san += QString::number(8 - move.fromRow);
+            }
         }
     }
 
@@ -539,6 +597,13 @@ QString ChessRules::moveToSan(const GameState &state, const Move &move)
         default: break;
         }
     }
+
+    if (move.isEnPassant)
+        san += QStringLiteral("e.p.");
+
+    const GameState after = makeMove(state, move);
+    if (isInCheck(after, after.turn()))
+        san += hasNoLegalMoves(after, after.turn()) ? '#' : '+';
 
     return san;
 }

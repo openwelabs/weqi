@@ -836,4 +836,155 @@
         <translation>%1 proveedor(es) configurado(s)</translation>
     </message>
 </context>
+    <context>
+        <name>AIManager</name>
+        <message>
+            <source>AI 请求失败</source>
+            <translation>Error de solicitud de IA</translation>
+        </message>
+        <message>
+            <source>AI 未返回有效走法</source>
+            <translation>La IA no devolvió un movimiento válido</translation>
+        </message>
+        <message>
+            <source>无法启动 Python（请确认已安装 python3）</source>
+            <translation>No se pudo iniciar Python (instale python3)</translation>
+        </message>
+        <message>
+            <source>AI 进程异常退出: %1</source>
+            <translation>El proceso de IA terminó abruptamente: %1</translation>
+        </message>
+        <message>
+            <source>AI 进程异常退出</source>
+            <translation>El proceso de IA terminó abruptamente</translation>
+        </message>
+        <message>
+            <source>AI 请求超时</source>
+            <translation>Tiempo de espera agotado</translation>
+        </message>
+        <message>
+            <source>无法启动 AI 请求</source>
+            <translation>No se pudo iniciar la solicitud de IA</translation>
+        </message>
+        <message>
+            <source>AI 连续多次返回无效走法，已停止。</source>
+            <translation>La IA devolvió movimientos inválidos repetidamente y se detuvo.</translation>
+        </message>
+        <message>
+            <source>AI 思考过程</source>
+            <translation>Razonamiento de la IA</translation>
+        </message>
+        <message>
+            <source>等待 AI 输出…</source>
+            <translation>Esperando a la IA…</translation>
+        </message>
+        <message>
+            <source>选择服务商</source>
+            <translation>Proveedor predefinido</translation>
+        </message>
+        <message>
+            <source>自定义</source>
+            <translation>Personalizado</translation>
+        </message>
+        <message>
+            <source>输入 API Key</source>
+            <translation>Introduce la API Key</translation>
+        </message>
+        <message>
+            <source>请填写 API Key。</source>
+            <translation>Introduce la API Key.</translation>
+        </message>
+        <message>
+            <source>请填写名称、Base URL 与模型。</source>
+            <translation>Completa el nombre, la Base URL y el modelo.</translation>
+        </message>
+        <message>
+            <source>选择服务商后自动填入地址与模型，只需输入 API Key；也可切到自定义手动填写。API Key 仅保存在系统用户数据目录。</source>
+            <translation>Elige un proveedor para rellenar automáticamente la Base URL y los modelos: solo introduce tu API Key. Cambia a Personalizado para editar todo a mano. La API Key se guarda solo en tu directorio de datos.</translation>
+        </message>
+        <message>
+            <source>选择模型提供商</source>
+            <translation>Proveedor del modelo</translation>
+        </message>
+        <message>
+            <source>下拉选择服务商后只需填 API Key 并选模型；选「自定义」可手填地址。API Key 仅保存在系统用户数据目录。</source>
+            <translation>Elige un proveedor en el desplegable, introduce tu API Key y selecciona el modelo. Elige Personalizado para escribir la URL a mano. La API Key se guarda solo en tu directorio de datos.</translation>
+        </message>
+        <message>
+            <source>获取模型</source>
+            <translation>Obtener modelos</translation>
+        </message>
+        <message>
+            <source>获取中…</source>
+            <translation>Obteniendo…</translation>
+        </message>
+        <message>
+            <source>请先填写 Base URL。</source>
+            <translation>Introduce primero la Base URL.</translation>
+        </message>
+        <message>
+            <source>无法启动模型列表请求。</source>
+            <translation>No se pudo iniciar la solicitud de modelos.</translation>
+        </message>
+        <message>
+            <source>未获取到可用模型，请手动填写。</source>
+            <translation>No se obtuvieron modelos; introdúcelo manualmente.</translation>
+        </message>
+        <message>
+            <source>获取模型失败：%1</source>
+            <translation>Error al obtener modelos: %1</translation>
+        </message>
+        <message>
+            <source>获取模型列表失败</source>
+            <translation>Error al obtener la lista de modelos</translation>
+        </message>
+        <message>
+            <source>设置速度（仅 gpt 模型）</source>
+            <translation>Ajustar velocidad (solo modelos gpt)</translation>
+        </message>
+        <message>
+            <source>极速</source>
+            <translation>Rápida</translation>
+        </message>
+        <message>
+            <source>标准</source>
+            <translation>Estándar</translation>
+        </message>
+        <message>
+            <source>深度</source>
+            <translation>Profunda</translation>
+        </message>
+        <message>
+            <source>启用 DSH 控制桥（仅本机）</source>
+            <translation>Activar puente de control DSH (solo local)</translation>
+        </message>
+        <message>
+            <source>控制桥已启动：127.0.0.1:%1，凭据见 bridge.json（仅本机可访问）</source>
+            <translation>Puente activo en 127.0.0.1:%1; token en bridge.json (solo local)</translation>
+        </message>
+        <message>
+            <source>控制桥未启用；DSH 插件可通过 --bridge 启动 Weqi。</source>
+            <translation>Puente desactivado; el plugin DSH puede iniciar Weqi con --bridge.</translation>
+        </message>
+        <message>
+            <source>测试 DSH 连接</source>
+            <translation>Probar conexión DSH</translation>
+        </message>
+        <message>
+            <source>测试中…</source>
+            <translation>Probando…</translation>
+        </message>
+        <message>
+            <source>无法启动 DSH 连接测试。</source>
+            <translation>No se pudo iniciar la prueba de conexión DSH.</translation>
+        </message>
+        <message>
+            <source>DSH 连接正常，发现 %1 个模型。</source>
+            <translation>Conexión DSH correcta: %1 modelos.</translation>
+        </message>
+        <message>
+            <source>DSH 连接失败：%1</source>
+            <translation>Error de conexión DSH: %1</translation>
+        </message>
+    </context>
 </TS>

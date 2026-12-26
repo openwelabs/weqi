@@ -24,6 +24,10 @@ public:
     // 绑定棋局控制器（在显示前调用）
     void setController(GameController *controller);
 
+    // 翻转棋盘朝向（true = 黑方在下方，180° 旋转，坐标与点击同步翻转）
+    void setFlipped(bool flipped);
+    bool isFlipped() const { return m_flipped; }
+
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -67,6 +71,7 @@ private:
 
     void startMoveAnimation(int fromRow, int fromCol, int toRow, int toCol);
     void startFeedbackAnimation();
+    void startHintFadeIn();
     void drawPiece(QPainter &painter, const ChessPiece &piece, const QRectF &rect);
     void drawSquare(QPainter &painter, int row, int col, const QRectF &rect);
     void drawCoordinates(QPainter &painter);
@@ -78,6 +83,7 @@ private:
     ChessPiece pieceAt(int row, int col) const;
 
     GameController *m_controller = nullptr;
+    bool m_flipped = false;
 
     // 选中状态
     bool m_hasSelection = false;
@@ -102,6 +108,10 @@ private:
     QVariantAnimation m_feedbackAnim;
     qreal m_feedbackAlpha = 0.0;
 
+    // 合法走法提示 / 选中高亮的线性淡入
+    QVariantAnimation m_hintAnim;
+    qreal m_hintAlpha = 1.0;
+
     // 移动动画状态
     QVariantAnimation m_animation;
     bool m_animating = false;
@@ -109,5 +119,7 @@ private:
     int m_animFromCol = -1;
     int m_animToRow = -1;
     int m_animToCol = -1;
+    int m_animRookToCol = -1; // 易位时车的落点列（-1 表示非易位）
+    ChessPiece m_animPiece;   // 走子前被移动的棋子（含升变后的棋子）
     QPointF m_animOffset; // 当前动画偏移（像素）
 };

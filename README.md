@@ -40,7 +40,7 @@ weqi/
 │   ├── parser.py
 │   └── providers/
 │       └── openai_compatible.py
-├── dist/                # Distributable directory (compiled binary + packaging scripts)
+├── dist/                # Packaging scripts and desktop assets
 ├── resources/           # Qt resource files
 ├── scripts/             # Helper scripts
 ├── src/
@@ -49,8 +49,9 @@ weqi/
 │   ├── GameController.h/.cpp
 │   ├── ChessBoard.h/.cpp
 │   ├── ChessPiece.h/.cpp
-│   ├── ai/              # AI manager
-│   ├── data/            # Settings, language, profile, stats, history managers
+│   ├── ai/              # AI manager (QProcess <-> Python adapter)
+│   ├── net/             # Local DSH control bridge (loopback HTTP/SSE)
+│   ├── data/            # Settings, language, profile, stats, history, provider presets
 │   └── pages/           # Home, NewGame, Game, AIOpponent, AIVsAI, History, Settings, About
 ├── tests/               # C++ tests
 ├── tools/               # Development tools
@@ -99,12 +100,10 @@ lrelease translations/weqi_<lang>.ts
 
 ## Packaging
 
-The `dist/` directory contains the compiled binary and the Python AI adapter, ready to be packaged into installers.
+The `dist/` scripts build Weqi from source, sync the root `ai_adapter/`, and produce installers. Set `WEQI_BINARY` to reuse an existing build.
 
 ```
 dist/
-├── Weqi                  # Compiled C++ binary (Qt6 Widgets, 7 languages embedded)
-├── ai_adapter/           # Python AI adapter
 ├── package-deb.sh        # Build a .deb (Linux)
 ├── package-rpm.sh        # Build a .rpm (Linux, Fedora/RHEL/openSUSE)
 ├── weqi.spec             # RPM spec file
@@ -115,12 +114,14 @@ dist/
 └── README.md
 ```
 
-- **.deb**: `cd dist && ./package-deb.sh` → `weqi_0.1.0_amd64.deb`
-- **.rpm**: `cd dist && ./package-rpm.sh` → `weqi-0.1.0-1.fc44.x86_64.rpm`
+- **.deb**: `cd dist && ./package-deb.sh` → `weqi_2.0.0_amd64.deb`
+- **.rpm**: `cd dist && ./package-rpm.sh` → `weqi-2.0.0-1.fc44.x86_64.rpm`
 - **.exe**: run `./package-exe.sh` on Windows → `weqi-win/` directory (uses `windeployqt`)
-- **.AppImage**: `cd dist && ./package-appimage.sh` → `Weqi-0.1.0-x86_64.AppImage` (single file, no install needed)
+- **.AppImage**: `cd dist && ./package-appimage.sh` → `Weqi-2.0.0-x86_64.AppImage` (single file, no install needed)
 
 The binary locates `ai_adapter/main.py` relative to the executable, or at `/usr/share/weqi/ai_adapter/main.py` when installed via a package.
+
+**GitHub Actions** (`.github/workflows/release.yml`) builds all targets on `workflow_dispatch` or push of a `v*` tag: Linux `.deb`, `.rpm`, `.AppImage`, `-linux-x86_64.tar.gz`, and Windows `-win64.zip`. Tag pushes attach all five artifacts to the GitHub Release.
 
 ## Usage
 
@@ -130,43 +131,45 @@ The binary locates `ai_adapter/main.py` relative to the executable, or at `/usr/
 - **New game**: start a fresh game from the game page or the home screen.
 - **AI vs AI**: choose two AI providers, then use Start / Pause / Resume / Stop to control the automatic match.
 - **Change language**: open Settings → Language and pick one of the 7 supported languages (or "Follow System").
+- **DSH integration**: enable the local control bridge in Settings → AI Providers, or launch with `weqi --bridge`, to let a DeepSeek Harness (DSH) plugin drive Weqi; you can also select **DeepSeek Harness（DSH）** as an AI opponent (see below).
 
 ## Adding an AI Model
 
-To play against an AI, you first need to add an AI provider in **Settings → AI Providers**. Each provider has 5 fields:
+Open **Settings → AI Providers** and pick a provider from the **Model provider** dropdown (24 presets with icons and official names: `deepseek`, `qwen`, `openai`, `glm`, `kimi`, `siliconflow`, `gemini`, `grok`, `openrouter`, `groq`, `mistral`, `together`, `fireworks`, 豆包, 千帆, 混元, MiniMax, 阶跃星辰, 星火, 日日新, 本地 Ollama / LM Studio / vLLM, **DeepSeek Harness（DSH）**, and **自定义**).
 
-| Field | What to fill in |
-| --- | --- |
-| **名称 / Name** | A display name you choose, e.g. `DeepSeek`, `Qwen`, `豆包`. |
-| **提供商类型 / Provider type** | All models below use OpenAI-compatible APIs, so fill in `OpenAI Compatible`. |
-| **Base URL** | The API endpoint of the provider (see table below). |
-| **API Key** | Your private API key from the provider's console. It is stored only in your local user-data directory, never in the project. |
-| **模型 / Model** | The exact model name (see table below). |
+For a preset, Weqi fills in the display name, type, Base URL and suggested models automatically — you only need to enter your **API Key** and pick a model from the dropdown. Choose **自定义** to edit Name / Provider type / Base URL manually, and click **获取模型** to fetch the full model list from `{baseUrl}/models` (pagination included) into the dropdown.
 
-### Recommended settings for common providers
+Each provider also has an optional per-provider checkbox **设置速度（仅 gpt 模型）** with **极速 / 标准 / 深度** (stored with that provider, not global). Fast mode sends one request with a tight `max_tokens` (and `reasoning_effort=low` for reasoning models), skips language retries, and truncates move history to keep late-game responses fast.
 
-All of the following providers expose an OpenAI-compatible endpoint, so set **提供商类型 / Provider type** to `OpenAI Compatible` for every one of them.
+| Provider | Base URL | Model (example) |
+| --- | --- | --- |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat`, `deepseek-reasoner` |
+| **Qwen (通义千问)** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus`, `qwen-turbo` |
+| **豆包 (Doubao)** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini`, `gpt-4o` |
+| **Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` |
+| **DeepSeek Harness（DSH）** | `http://127.0.0.1:31812/v1` | fetched from DSH plugin `/v1/models` |
 
-| Provider | Base URL | Model (example) | Where to get the API key |
-| --- | --- | --- | --- |
-| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` | platform.deepseek.com |
-| **Qwen (通义千问)** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | bailian.console.aliyun.com |
-| **豆包 (Doubao)** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` | console.volcengine.com/ark |
-| **ChatGPT (OpenAI)** | `https://api.openai.com/v1` | `gpt-4o` | platform.openai.com |
-| **元宝 (Tencent Hunyuan)** | `https://api.hunyuan.cloud.tencent.com/v1` | `hunyuan-turbo` | console.cloud.tencent.com/hunyuan |
-| **Gemini (Google)** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` | aistudio.google.com |
-| **MiniMax** | `https://api.minimax.chat/v1` | `MiniMax-Text-01` | platform.minimaxi.com |
-| **Kimi (Moonshot)** | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` | platform.moonshot.cn |
-| **Mimo (小米)** | `https://api.mimo.ai/v1` | `mimo-1` | platform.mimo.ai |
-| **Claude (Anthropic)** | `https://api.anthropic.com/v1` | `claude-sonnet-4-20250514` | console.anthropic.com |
-| **Grok (xAI)** | `https://api.x.ai/v1` | `grok-2-latest` | console.x.ai |
+> **Note:** Model names and endpoints change frequently. Use **获取模型** in Custom mode to query the live list, or consult the provider's official documentation. API Keys are stored only in the local user-data directory and never written into the project.
 
-> **Note:** Model names and endpoints change frequently. Always check the provider's official documentation for the latest model ID and base URL. The "Name" field is just a label you choose — it does not affect which API is called.
+## DSH Bridge (DeepSeek Harness)
+
+Weqi and the DSH plugin bind bidirectionally over loopback only:
+
+- **Weqi control bridge** (`127.0.0.1:31811`, optional `--bridge [--bridge-port=N]` or Settings toggle): writes `bridge.json` (`port`, `token`, `pid`, `executable`, `protocol`) with mode `0600` in the user-data directory on start and removes it on exit. All endpoints require `Authorization: Bearer <token>`; `POST /api/v1/move` always goes through Weqi's legal-move validation.
+  - `GET /api/v1/status` → FEN, turn, legalMoves, lastMoveUci, moveHistory, result, aiEnabled, aiSide, bridgeOwner
+  - `GET /api/v1/events` → SSE (`status`, `move` with `actor: human|ai|bridge`, `game_over`, `undo`, `reset`)
+  - `POST /api/v1/move` `{"uci":"e2e4"}` · `POST /api/v1/new-game` `{"aiEnabled":false,"aiSide":"white|black","providerId":"..."}` · `POST /api/v1/undo` · `POST /api/v1/chat` `{"message":"..."}`
+  - This lets DSH start Weqi, invite the user, or play against another AI configured in Weqi.
+- **DSH provider** (`http://127.0.0.1:31812/v1`): the DSH plugin serves `GET /v1/models` and `POST /v1/chat/completions` (OpenAI-compatible, `system` role, SSE or JSON) via DSH Host's `llm` service, so selecting **DeepSeek Harness（DSH）** in Weqi's AI opponent page lets the user invite DSH to play.
+
+The two directions are mutually exclusive: a DSH-initiated game sets `bridgeOwner=true` (Weqi's internal AI drives only `aiSide`), while a Weqi-initiated game with the DSH provider leaves the control bridge inactive.
 
 ## Data Storage
 
-- **Settings & profile**: stored in the system user-data directory (e.g. `~/.local/share/Weqi/` on Linux).
-- **AI provider config**: stored separately in the user-data directory, never in the project.
+- **Settings & profile**: stored in the system user-data directory (e.g. `~/.local/share/Weqi/Weqi/` on Linux because both organization and application name are `Weqi`).
+- **AI provider config**: `config/ai_providers.json` in the user-data directory, including per-provider `gptSpeed`; never in the project.
+- **DSH bridge credentials**: `bridge.json` (0600), created only while the bridge is enabled.
 - **Game history & saved games**: stored in the user-data directory.
 
 ## License

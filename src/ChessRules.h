@@ -39,10 +39,10 @@ public:
     // 生成一步棋的代数记谱（如 e4、Nf3、O-O、exd5、e8=Q）
     static QString moveToSan(const GameState &state, const Move &move);
 
+    // 判断一步棋是否合法（不会让自己的王被将军）
+    static bool isMoveLegal(const GameState &state, const Move &move);
+
 private:
     // 生成伪合法走法（未过滤王安全）
     static QVector<Move> generatePseudoLegalMoves(const GameState &state, int row, int col);
-
-    // 判断一步棋是否合法（不会让自己的王被将军）
-    static bool isMoveLegal(const GameState &state, const Move &move);
 };

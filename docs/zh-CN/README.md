@@ -40,7 +40,7 @@ weqi/
 │   ├── parser.py
 │   └── providers/
 │       └── openai_compatible.py
-├── dist/                # 可分发目录（编译好的二进制 + 打包脚本）
+├── dist/                # 打包脚本与桌面入口/图标
 ├── resources/           # Qt 资源文件
 ├── scripts/             # 辅助脚本
 ├── src/
@@ -49,8 +49,9 @@ weqi/
 │   ├── GameController.h/.cpp
 │   ├── ChessBoard.h/.cpp
 │   ├── ChessPiece.h/.cpp
-│   ├── ai/              # AI 管理器
-│   ├── data/            # 设置、语言、资料、战绩、历史管理器
+│   ├── ai/              # AI 管理器（QProcess <-> Python 适配器）
+│   ├── net/             # DSH 本机控制桥（回环 HTTP/SSE）
+│   ├── data/            # 设置、语言、资料、战绩、历史、服务商预设
 │   └── pages/           # 首页、新对局、对局、人机、AI 对战、历史、设置、关于
 ├── tests/               # C++ 测试
 ├── tools/               # 开发工具
@@ -99,12 +100,10 @@ lrelease translations/weqi_<lang>.ts
 
 ## 打包
 
-`dist/` 目录包含编译好的二进制与 Python AI 适配器，可直接打包成安装包。
+`dist/` 中的脚本会从源码构建 Weqi 并同步根目录 `ai_adapter/`，再生成安装包；可通过 `WEQI_BINARY` 指定已有二进制。
 
 ```
 dist/
-├── Weqi                  # 编译好的 C++ 二进制（Qt6 Widgets，内嵌 7 种语言）
-├── ai_adapter/           # Python AI 适配器
 ├── package-deb.sh        # 打包 .deb（Linux）
 ├── package-rpm.sh        # 打包 .rpm（Linux，Fedora/RHEL/openSUSE）
 ├── weqi.spec             # RPM spec 文件
@@ -115,12 +114,14 @@ dist/
 └── README.md
 ```
 
-- **.deb**：`cd dist && ./package-deb.sh` → `weqi_0.1.0_amd64.deb`
-- **.rpm**：`cd dist && ./package-rpm.sh` → `weqi-0.1.0-1.fc44.x86_64.rpm`
+- **.deb**：`cd dist && ./package-deb.sh` → `weqi_2.0.0_amd64.deb`
+- **.rpm**：`cd dist && ./package-rpm.sh` → `weqi-2.0.0-1.fc44.x86_64.rpm`
 - **.exe**：在 Windows 上运行 `./package-exe.sh` → `weqi-win/` 目录（使用 `windeployqt`）
-- **.AppImage**：`cd dist && ./package-appimage.sh` → `Weqi-0.1.0-x86_64.AppImage`（单文件，无需安装）
+- **.AppImage**：`cd dist && ./package-appimage.sh` → `Weqi-2.0.0-x86_64.AppImage`（单文件，无需安装）
 
 二进制会相对于可执行文件查找 `ai_adapter/main.py`；通过安装包安装时，则从 `/usr/share/weqi/ai_adapter/main.py` 加载。
+
+**GitHub Actions**（`.github/workflows/release.yml`）在手动触发或推送 `v*` 标签时自动打包全部产物：Linux `.deb`、`.rpm`、`.AppImage`、`-linux-x86_64.tar.gz`，以及 Windows `-win64.zip`；标签推送会自动把 5 个产物附件到 GitHub Release。
 
 ## 使用说明
 
@@ -130,43 +131,45 @@ dist/
 - **新游戏**：在对局页或首页开始新对局。
 - **AI 对战**：选择两个 AI 提供商，使用「开始 / 暂停 / 继续 / 停止」控制自动对局。
 - **切换语言**：打开「设置 → 语言」，选择 7 种支持的语言之一（或「跟随系统」）。
+- **DSH 联动**：在「设置 → AI Providers」启用本机控制桥，或以 `weqi --bridge` 启动，让 DeepSeek Harness（DSH）插件操控 Weqi；也可以在人机对战中选择「DeepSeek Harness（DSH）」作为对手，由用户邀请 DSH 下棋。
 
 ## 添加 AI 模型
 
-要跟 AI 对弈，需要先在「设置 → AI Providers」中添加一个 AI 提供商。每个提供商有 5 个字段：
+打开「设置 → AI Providers」，在「选择模型提供商」下拉菜单中选择服务商（24 项预设，带原创字母徽标与正式名称：`deepseek`、`qwen`、`openai`、`glm`、`kimi`、`siliconflow`、`gemini`、`grok`、`openrouter`、`groq`、`mistral`、`together`、`fireworks`、豆包、千帆、混元、MiniMax、阶跃星辰、讯飞星火、商汤日日新、本地 Ollama / LM Studio / vLLM、**DeepSeek Harness（DSH）** 以及 **自定义**）。
 
-| 字段 | 填写内容 |
-| --- | --- |
-| **名称** | 你自己起的显示名称，例如 `DeepSeek`、`Qwen`、`豆包`。 |
-| **提供商类型** | 下面这些模型都使用 OpenAI 兼容接口，统一填 `OpenAI Compatible`。 |
-| **Base URL** | 提供商的 API 地址（见下表）。 |
-| **API Key** | 你在提供商控制台申请的私密密钥，只保存在本地用户数据目录，不会写入项目。 |
-| **模型** | 精确的模型名称（见下表）。 |
+选择预设后会自动填入正式名称、类型、Base URL 与推荐模型，只需填 **API Key** 并在模型下拉中选择即可；选 **自定义** 才展开名称/类型/Base URL 手填区，并可点「获取模型」从 `{baseUrl}/models` 分页拉取全部模型到下拉框。
 
-### 常见模型推荐配置
+每条 Provider 还可单独勾选「设置速度（仅 gpt 模型）」并选择 **极速 / 标准 / 深度**（随该条配置保存，非全局）。极速模式只发一次请求、限制 `max_tokens`（推理模型带 `reasoning_effort=low`）、跳过语言重试并截断历史走法，改善后半局超时。
 
-下面这些提供商都提供 OpenAI 兼容接口，所以「提供商类型」全部填 `OpenAI Compatible`。
+| 提供商 | Base URL | 模型（示例） |
+| --- | --- | --- |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat`、`deepseek-reasoner` |
+| **Qwen（通义千问）** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus`、`qwen-turbo` |
+| **豆包（Doubao）** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini`、`gpt-4o` |
+| **Gemini（谷歌）** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` |
+| **DeepSeek Harness（DSH）** | `http://127.0.0.1:31812/v1` | 从 DSH 插件 `/v1/models` 拉取 |
 
-| 提供商 | Base URL | 模型（示例） | 申请 API Key 的地方 |
-| --- | --- | --- | --- |
-| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` | platform.deepseek.com |
-| **Qwen（通义千问）** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | bailian.console.aliyun.com |
-| **豆包（Doubao）** | `https://ark.cn-beijing.volces.com/api/v3` | `doubao-1-5-pro-32k-250115` | console.volcengine.com/ark |
-| **ChatGPT（OpenAI）** | `https://api.openai.com/v1` | `gpt-4o` | platform.openai.com |
-| **元宝（腾讯混元）** | `https://api.hunyuan.cloud.tencent.com/v1` | `hunyuan-turbo` | console.cloud.tencent.com/hunyuan |
-| **Gemini（谷歌）** | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.0-flash` | aistudio.google.com |
-| **MiniMax** | `https://api.minimax.chat/v1` | `MiniMax-Text-01` | platform.minimaxi.com |
-| **Kimi（月之暗面）** | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` | platform.moonshot.cn |
-| **Mimo（小米）** | `https://api.mimo.ai/v1` | `mimo-1` | platform.mimo.ai |
-| **Claude（Anthropic）** | `https://api.anthropic.com/v1` | `claude-sonnet-4-20250514` | console.anthropic.com |
-| **Grok（xAI）** | `https://api.x.ai/v1` | `grok-2-latest` | console.x.ai |
+> **注意**：模型名称和接口地址会经常变动，中转站可用「自定义 → 获取模型」实时查询；API Key 仅保存在本地用户数据目录，不会写入项目。
 
-> **注意**：模型名称和接口地址会经常变动，请以各提供商官方文档为准。「名称」字段只是你起的标签，不影响实际调用哪个接口。
+## DSH 联动（DeepSeek Harness）
+
+Weqi 与 DSH 插件通过本机回环双向绑定：
+
+- **Weqi 控制桥**（`127.0.0.1:31811`，支持 `--bridge [--bridge-port=N]` 或设置页开关）：启动时在用户数据目录写入 `bridge.json`（`port`、`token`、`pid`、`executable`、`protocol`，权限 0600），退出时删除。所有请求需带 `Authorization: Bearer <token>`，`POST /api/v1/move` 始终经 Weqi 合法着法校验。
+  - `GET /api/v1/status`：FEN、回合、合法着法、上一步、历史、结果、AI 与 `bridgeOwner` 状态
+  - `GET /api/v1/events`：SSE 长连接，推送 `status`、`move`（含 `actor: human|ai|bridge`）、`game_over`、`undo`、`reset`
+  - `POST /api/v1/move` `{"uci":"e2e4"}` · `POST /api/v1/new-game` `{"aiEnabled":false,"aiSide":"white|black","providerId":"..."}` · `POST /api/v1/undo` · `POST /api/v1/chat` `{"message":"..."}`
+  - DSH 插件可据此启动 Weqi、邀请用户对弈，或与 Weqi 已配置的另一个 AI 对弈。
+- **DSH 提供商**（`http://127.0.0.1:31812/v1`）：DSH 插件提供 `GET /v1/models` 与 `POST /v1/chat/completions`（OpenAI 兼容，`system` 角色，支持 SSE 与 JSON，经 DSH Host 的 `llm` 服务调用），用户在 Weqi 人机对战页选「DeepSeek Harness（DSH）」即可邀请 DSH 下棋。
+
+两个方向互斥：DSH 发起的对局置 `bridgeOwner=true`，Weqi 内置 AI 只驱动 `aiSide` 一侧；用户在 Weqi 中选 DSH 作为 AI 对手时控制桥不接管，避免双响应。
 
 ## 数据存储
 
-- **设置与资料**：存储在系统用户数据目录（Linux 下如 `~/.local/share/Weqi/`）。
-- **AI 提供商配置**：单独存储在用户数据目录，不会写入项目。
+- **设置与资料**：存储在系统用户数据目录（Linux 下因组织名与应用名均为 `Weqi`，实际路径为 `~/.local/share/Weqi/Weqi/`）。
+- **AI 提供商配置**：`config/ai_providers.json`，含每条 Provider 的 `gptSpeed`，不会写入项目。
+- **DSH 控制桥凭据**：`bridge.json`（0600），仅在启用桥接期间存在。
 - **对局历史与存档**：存储在用户数据目录。
 
 ## 许可证

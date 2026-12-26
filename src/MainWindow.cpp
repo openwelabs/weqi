@@ -2,6 +2,8 @@
 
 #include <QStackedWidget>
 #include <QPalette>
+#include <QPropertyAnimation>
+#include <QLinearGradient>
 
 #include "UiTheme.h"
 #include "Page.h"
@@ -20,6 +22,7 @@
 #include "StatsManager.h"
 #include "AIManager.h"
 #include "LanguageManager.h"
+#include "BridgeServer.h"
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -37,26 +40,48 @@ void MainWindow::setupManagers()
     m_history = new GameHistoryManager(this);
     m_stats = new StatsManager(this);
 
-    // 加载持久化数据
-    m_profile->load();
-    m_settings->load();
-    m_aiProviders->load();
-    m_history->load();
-
+    // 各管理器构造时已加载持久化数据，无需重复读取
     // 语言管理（依赖 SettingsManager 持久化语言设置）
     m_language = new LanguageManager(m_settings, this);
     m_language->apply();
 
-    // 战绩从历史动态计算
+    // 战绩从历史动态计算（setHistory 内部已 refresh）
     m_stats->setHistory(m_history);
-    m_stats->refresh();
 
     // 棋局控制器
     m_controller = new GameController(this);
+    // 首次启动即同步界面语言，避免 AI 聊天默认使用英文
+    m_controller->setUiLanguage(m_language->currentLanguage());
 
     // AI 管理器（异步 QProcess 通信）
     m_aiManager = new AIManager(this);
     m_controller->setAIManager(m_aiManager);
+
+    // DSH 控制桥（按需启用，仅监听 127.0.0.1）
+    m_bridgeServer = new BridgeServer(this, this);
+    auto syncBridge = [this]() {
+        if (m_bridgeForced || (m_settings && m_settings->bridgeEnabled())) {
+            if (!m_bridgeServer->isRunning())
+                m_bridgeServer->start(m_bridgeForced ? m_bridgePort : 31811);
+        } else {
+            m_bridgeServer->stop();
+        }
+    };
+    syncBridge();
+    if (m_settings)
+        connect(m_settings, &SettingsManager::settingsChanged, this, syncBridge);
+}
+
+void MainWindow::setBridgeForced(bool on, quint16 port)
+{
+    m_bridgeForced = on;
+    m_bridgePort = port;
+    if (m_bridgeServer) {
+        if (on)
+            m_bridgeServer->start(port);
+        else if (!m_settings || !m_settings->bridgeEnabled())
+            m_bridgeServer->stop();
+    }
 }
 
 void MainWindow::setupPages()
@@ -65,9 +90,13 @@ void MainWindow::setupPages()
     resize(1080, 760);
     setMinimumSize(760, 600);
 
-    // 深色现代背景
+    // 深色背景：极轻的斜向色阶，不叠加任何边框或高光
+    QLinearGradient bg(QPointF(0, 0), QPointF(1, 1));
+    bg.setCoordinateMode(QGradient::ObjectBoundingMode);
+    bg.setColorAt(0.0, QColor(0x1B, 0x1C, 0x2A));
+    bg.setColorAt(1.0, QColor(0x15, 0x1A, 0x28));
     QPalette pal = palette();
-    pal.setColor(QPalette::Window, UiTheme::kWindowBg);
+    pal.setBrush(QPalette::Window, QBrush(bg));
     pal.setColor(QPalette::Base, UiTheme::kPanelBg);
     setPalette(pal);
 
@@ -130,6 +159,14 @@ void MainWindow::navigateTo(Page *page)
 
     m_stack->setCurrentWidget(page);
     page->onShown();
+
+    // 页面切换：线性短距滑入（不用 QGraphicsOpacityEffect，避免 Wayland 黑块）
+    auto *anim = new QPropertyAnimation(page, "pos", this);
+    anim->setDuration(90);
+    anim->setEasingCurve(QEasingCurve::Linear);
+    anim->setStartValue(QPoint(10, 0));
+    anim->setEndValue(QPoint(0, 0));
+    anim->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 // ---- 页面导航 ----

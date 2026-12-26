@@ -15,11 +15,13 @@
 #include <QtTest/QtTest>
 #include <QStringList>
 #include <QCoreApplication>
+#include <QTemporaryDir>
 
 #include "LanguageManager.h"
 #include "SettingsManager.h"
 #include "GameController.h"
 #include "AIProviderManager.h"
+#include "ProviderPresets.h"
 
 class TestI18n : public QObject
 {
@@ -44,6 +46,8 @@ private slots:
 
     // 测试 12：AI 模型名称不被翻译（原样保留）
     void modelName_notTranslated();
+    void providerPresets_areComplete();
+    void providerGptSpeedPersists();
 };
 
 void TestI18n::supportedLanguages_returnsSeven()
@@ -155,5 +159,47 @@ void TestI18n::modelName_notTranslated()
     QCOMPARE(gc.whiteAIModel(), QStringLiteral("DeepSeek V3"));
 }
 
-QTEST_MAIN(TestI18n)
+void TestI18n::providerGptSpeedPersists()
+{
+    AIProvider p;
+    p.id = QStringLiteral("test-id");
+    p.name = QStringLiteral("OpenAI");
+    p.model = QStringLiteral("gpt-4o-mini");
+    p.gptSpeed = QStringLiteral("fast");
+    const AIProvider restored = AIProvider::fromJson(p.toJson());
+    QCOMPARE(restored.gptSpeed, QStringLiteral("fast"));
+    QCOMPARE(restored.model, QStringLiteral("gpt-4o-mini"));
+}
+
+void TestI18n::providerPresets_areComplete()
+{
+    const ProviderPreset deepseek = ProviderPresets::byKey(QStringLiteral("deepseek"));
+    QCOMPARE(deepseek.baseUrl, QStringLiteral("https://api.deepseek.com/v1"));
+    QVERIFY(deepseek.models.contains(QStringLiteral("deepseek-chat")));
+    QVERIFY(deepseek.models.contains(QStringLiteral("deepseek-reasoner")));
+
+    const ProviderPreset custom = ProviderPresets::byKey(QStringLiteral("custom"));
+    QCOMPARE(custom.key, QStringLiteral("custom"));
+    QVERIFY(custom.baseUrl.isEmpty());
+
+    QCOMPARE(ProviderPresets::keyByBaseUrl(QStringLiteral("https://api.deepseek.com/v1")),
+             QStringLiteral("deepseek"));
+    QCOMPARE(ProviderPresets::keyByBaseUrl(QStringLiteral("https://example.com/v1")),
+             QStringLiteral("custom"));
+    QVERIFY(ProviderPresets::all().size() >= 20);
+    QVERIFY(!ProviderPresets::byKey(QStringLiteral("gemini")).baseUrl.isEmpty());
+    QVERIFY(!ProviderPresets::byKey(QStringLiteral("doubao")).baseUrl.isEmpty());
+}
+
+// 使用独立临时 XDG_DATA_HOME，避免测试污染真实用户配置或并行运行相互覆盖
+int main(int argc, char **argv)
+{
+    QTemporaryDir tempDir;
+    if (!tempDir.isValid())
+        return 1;
+    qputenv("XDG_DATA_HOME", tempDir.path().toUtf8());
+
+    TestI18n tc;
+    return QTest::qExec(&tc, argc, argv);
+}
 #include "test_i18n.moc"
