@@ -26,8 +26,17 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j
+          set -o pipefail
+          (cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            && cmake --build build -j) 2>&1 | tee build.log
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Test
         run: |
@@ -75,11 +84,23 @@ jobs:
           python-version: '3.11'
 
       - name: Install Qt 6
-        uses: jurplel/install-qt-action@v4
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m pip install --disable-pip-version-check "aqtinstall==3.2.0" 2>&1 | tee aqt-install.log
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2019_64 -m all \
+            -O "$RUNNER_TEMP/Qt" 2>&1 | tee -a aqt-install.log
+          QT_DIR="$RUNNER_TEMP/Qt/6.8.3/msvc2019_64"
+          echo "QT_ROOT_DIR=$QT_DIR" >> "$GITHUB_ENV"
+          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Upload Qt install log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          version: '6.8.3'
-          arch: 'win64_msvc2019_64'
-          cache: true
+          name: windows-qt-log
+          path: aqt-install.log
+          if-no-files-found: ignore
 
       - name: Build
         shell: bash
