@@ -367,6 +367,8 @@ QString AIManager::resolveAdapterPath() const
         exeDir + QStringLiteral("/ai_adapter/main.py"),
         exeDir + QStringLiteral("/../ai_adapter/main.py"),
         exeDir + QStringLiteral("/../../ai_adapter/main.py"),
+        exeDir + QStringLiteral("/../../../ai_adapter/main.py"),
+        exeDir + QStringLiteral("/../../../../ai_adapter/main.py"),
     };
     // Linux 打包安装（RPM/deb）时，适配器位于标准数据目录 /usr/share/<app>/ai_adapter/
     candidates << QStringLiteral("/usr/share/weqi/ai_adapter/main.py");

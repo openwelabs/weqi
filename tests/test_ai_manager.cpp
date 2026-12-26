@@ -2,6 +2,7 @@
 #include <QtTest/QtTest>
 #include <QCoreApplication>
 #include <QFile>
+#include <QDir>
 #include <QTemporaryDir>
 #include <QRandomGenerator>
 #include <QTcpServer>
@@ -45,6 +46,24 @@ void TestAIManager::initTestCase()
     m_provider.apiKey = QStringLiteral("dummy");
     m_provider.model = QStringLiteral("fake-model");
 }
+
+namespace {
+// 向上逐级查找真实 ai_adapter/main.py，兼容 Windows 多配置目录（build/tests/Release）
+QString findRealAdapter()
+{
+    const QString base = QCoreApplication::applicationDirPath();
+    for (const QString &rel : {QStringLiteral("ai_adapter/main.py"),
+                               QStringLiteral("../ai_adapter/main.py"),
+                               QStringLiteral("../../ai_adapter/main.py"),
+                               QStringLiteral("../../../ai_adapter/main.py"),
+                               QStringLiteral("../../../../ai_adapter/main.py")}) {
+        const QString candidate = base + QStringLiteral("/") + rel;
+        if (QFile::exists(candidate))
+            return QDir::cleanPath(candidate);
+    }
+    return QString();
+}
+} // namespace
 
 QString TestAIManager::writeAdapter(const QString &body)
 {
@@ -154,8 +173,7 @@ void TestAIManager::realAdapterWithLocalApi()
 
     AIManager manager;
     manager.setTimeoutMs(10000);
-    const QString adapter = QStringLiteral("%1/../../ai_adapter/main.py").arg(
-        QCoreApplication::applicationDirPath());
+    const QString adapter = findRealAdapter();
     QVERIFY(QFile::exists(adapter));
     manager.setAdapterPath(adapter);
 
@@ -251,8 +269,7 @@ void TestAIManager::realAdapterStreamingProgress()
         });
     });
 
-    const QString adapter = QStringLiteral("%1/../../ai_adapter/main.py").arg(
-        QCoreApplication::applicationDirPath());
+    const QString adapter = findRealAdapter();
     AIManager manager;
     manager.setTimeoutMs(10000);
     manager.setAdapterPath(adapter);
@@ -340,8 +357,7 @@ void TestAIManager::realAdapterFetchModels()
         });
     });
 
-    const QString adapter = QStringLiteral("%1/../../ai_adapter/main.py").arg(
-        QCoreApplication::applicationDirPath());
+    const QString adapter = findRealAdapter();
     AIManager manager;
     manager.setTimeoutMs(10000);
     manager.setAdapterPath(adapter);

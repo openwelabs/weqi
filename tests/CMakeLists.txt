@@ -89,6 +89,15 @@ target_include_directories(test_ui_thinking PRIVATE
 )
 target_link_libraries(test_ui_thinking PRIVATE Qt6::Widgets Qt6::Network Qt6::Test)
 
+# Windows 下 Qt 测试默认是 GUI 子系统程序，ctest 捕获不到输出；改为控制台程序便于 CI
+if(WIN32)
+    foreach(_t test_movement test_i18n test_ai_manager test_ui_thinking)
+        if(TARGET ${_t})
+            set_target_properties(${_t} PROPERTIES WIN32_EXECUTABLE FALSE)
+        endif()
+    endforeach()
+endif()
+
 enable_testing()
 add_test(NAME movement COMMAND test_movement)
 add_test(NAME i18n COMMAND test_i18n)
