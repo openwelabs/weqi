@@ -129,14 +129,21 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          ctest --test-dir build -C Release -V --output-on-failure 2>&1 | tee ctest.log
+          ctest --test-dir build -C Release -V --output-on-failure 2>&1 | tee ctest.log || {
+            for t in test_ui_thinking test_ai_manager test_movement test_i18n; do
+              ./build/tests/Release/$t.exe -o "${t}.log,txt" -v2 >/dev/null 2>&1 || true
+            done
+            exit 1
+          }
 
       - name: Upload test log on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: windows-test-log
-          path: ctest.log
+          path: |
+            ctest.log
+            *.log
           if-no-files-found: ignore
 
       - name: Package Windows zip
