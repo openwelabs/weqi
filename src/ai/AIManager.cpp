@@ -86,6 +86,10 @@ bool isSafeAdapterFile(const QString &path)
 AIManager::AIManager(QObject *parent)
     : QObject(parent)
 {
+#ifdef _WIN32
+    // Windows 上 setup-python 提供 python.exe，python3 别名不保证存在
+    m_pythonPath = QStringLiteral("python");
+#endif
     m_process = new QProcess(this);
     m_timer = new QTimer(this);
     m_timer->setSingleShot(true);

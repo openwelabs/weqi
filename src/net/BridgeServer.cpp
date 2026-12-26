@@ -102,9 +102,8 @@ void BridgeServer::onNewConnection()
         QTcpSocket *socket = m_server.nextPendingConnection();
         if (!socket)
             continue;
-        // 仅允许回环地址接入
-        if (socket->peerAddress() != QHostAddress::LocalHost
-            && socket->peerAddress() != QHostAddress::LocalHostIPv6) {
+        // 仅允许回环地址接入（兼容 IPv4/IPv6 映射地址）
+        if (!socket->peerAddress().isLoopback()) {
             socket->disconnectFromHost();
             continue;
         }

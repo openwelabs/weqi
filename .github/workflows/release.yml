@@ -77,6 +77,9 @@ jobs:
   windows:
     name: Windows (zip)
     runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
 
