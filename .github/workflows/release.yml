@@ -42,9 +42,18 @@ jobs:
 
       - name: Test
         run: |
-          ctest --test-dir build --output-on-failure
-          python3 scripts/check_i18n.py
-          python3 ai_adapter/test_i18n_ai.py
+          set -o pipefail
+          (ctest --test-dir build -V --output-on-failure \
+            && python3 scripts/check_i18n.py \
+            && python3 ai_adapter/test_i18n_ai.py) 2>&1 | tee ctest.log
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-log
+          path: ctest.log
+          if-no-files-found: ignore
 
       - name: Package deb, rpm, AppImage and tar.gz
         env:
@@ -118,7 +127,17 @@ jobs:
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: |
+          set -o pipefail
+          ctest --test-dir build -C Release -V --output-on-failure 2>&1 | tee ctest.log
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-log
+          path: ctest.log
+          if-no-files-found: ignore
 
       - name: Package Windows zip
         shell: bash
