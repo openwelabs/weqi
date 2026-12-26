@@ -9,7 +9,9 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QRegularExpression>
+#ifndef _WIN32
 #include <sys/stat.h>
+#endif
 
 namespace {
 
@@ -67,10 +69,16 @@ bool isSafeAdapterFile(const QString &path)
     const QFileInfo dirInfo(info.absolutePath());
     if (!dirInfo.isDir() || dirInfo.isSymLink())
         return false;
+#ifdef _WIN32
+    // Windows 使用 ACL 而非 POSIX 权限位；已校验非符号链接与常规文件
+    Q_UNUSED(dirInfo);
+    return true;
+#else
     struct stat st {};
     if (::stat(dirInfo.absoluteFilePath().toUtf8().constData(), &st) != 0)
         return false;
     return (st.st_mode & S_IWOTH) == 0;
+#endif
 }
 
 } // namespace

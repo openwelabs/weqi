@@ -13,6 +13,8 @@ jobs:
   linux:
     name: Linux (.deb / .rpm / .AppImage / .tar.gz)
     runs-on: ubuntu-24.04
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
 
@@ -111,6 +113,8 @@ jobs:
 
       - name: Test
         shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Package Windows zip
